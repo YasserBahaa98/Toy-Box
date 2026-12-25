@@ -43,7 +43,8 @@ Add `?fps` to the URL to show a tiny FPS / draw-call counter.
 ## iPad tips
 * Open the deployed URL in Safari → Share → **Add to Home Screen** → it launches fullscreen (PWA meta tags + manifest included).
 * WebAudio follows the iPad's silent switch / ringer volume on some iOS versions; the game plays a silent looping `<audio>` to force the media channel, but if there is no sound check the side switch and volume.
-* Landscape only – portrait shows a "turn your iPad sideways" screen.
+* Landscape only – portrait shows a "turn your device sideways" screen.
+* On phones (landscape, 500 px tall or less) the HUD switches to a compact layout with controls floating over the view.
 
 ## Free hosting (pick one – it's just static files)
 

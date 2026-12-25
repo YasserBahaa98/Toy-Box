@@ -290,8 +290,10 @@ function updateCamera(dt, t) {
   // poses are in straight space: bend them onto the curvy, hilly track
   camera.position.copy(bend(pA.copy(camPos)));
   camera.lookAt(bend(pT.copy(camTgt)));
-  // the dashboard hides the bottom third: push the picture up so the horizon sits in the visible area
-  viewShift += ((view === 'cab' || view === 'chase' ? 0.12 : 0.05) - viewShift) * Math.min(1, dt * 3);
+  // the dashboard hides the bottom of the screen: push the picture up so the horizon sits in the visible area
+  // (less on phones, where the controls are compact - matches the max-height query in style.css)
+  const driveShift = innerHeight <= 500 ? 0.06 : 0.12;
+  viewShift += ((view === 'cab' || view === 'chase' ? driveShift : 0.05) - viewShift) * Math.min(1, dt * 3);
   viewShiftX += ((G.state === 'menu' ? 0.12 : 0) - viewShiftX) * Math.min(1, dt * 3); // menu: train sits right of the title card
   camera.setViewOffset(innerWidth, innerHeight, viewShiftX * innerWidth, viewShift * innerHeight, innerWidth, innerHeight);
   if (view === 'cab' && blend >= 1) camera.rotateZ(Math.sin(t * 1.3) * 0.006 * clamp(G.v / 36, 0, 1));
