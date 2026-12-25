@@ -292,7 +292,7 @@ function updateCamera(dt, t) {
   camera.lookAt(bend(pT.copy(camTgt)));
   // the dashboard hides the bottom of the screen: push the picture up so the horizon sits in the visible area
   // (less on phones, where the controls are compact - matches the max-height query in style.css)
-  const driveShift = innerHeight <= 500 ? 0.06 : 0.12;
+  const driveShift = innerHeight <= 600 ? 0.06 : 0.12;
   viewShift += ((view === 'cab' || view === 'chase' ? driveShift : 0.05) - viewShift) * Math.min(1, dt * 3);
   viewShiftX += ((G.state === 'menu' ? 0.12 : 0) - viewShiftX) * Math.min(1, dt * 3); // menu: train sits right of the title card
   camera.setViewOffset(innerWidth, innerHeight, viewShiftX * innerWidth, viewShift * innerHeight, innerWidth, innerHeight);
@@ -508,6 +508,13 @@ if (fpsOn) UI.el.fps.classList.remove('hidden');
 
 // ------------------------------------------------------------------ boot
 UI.setMuteIcon(false);
+// version + screen size on the start screen, to diagnose phones that show an old layout
+const showVersion = () => {
+  const app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  document.getElementById('ver').textContent = `${__BUILD__} · ${innerWidth}×${innerHeight} · ${app ? 'app' : 'browser'}`;
+};
+addEventListener('resize', showVersion);
+showVersion();
 reset();
 UI.showMenu(loadBest());
 renderer.setAnimationLoop(frame);
