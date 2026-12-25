@@ -162,6 +162,8 @@ h1 { margin: 0; font-size: clamp(54px, 15vh, 128px); line-height: .88; letter-sp
 #resTotal { display: flex; align-items: center; gap: 1.4vh; font-size: clamp(30px, 7vh, 60px); font-weight: 900; color: var(--gold); text-shadow: 0 .4vh 0 rgba(0, 0, 0, .4); }
 #resBest { min-height: 3.4vh; font-size: clamp(14px, 2.8vh, 22px); font-weight: 800; opacity: .9; }
 
+#ver { position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 6px); font: 11px monospace; opacity: .7; }
+
 #confetti { position: fixed; inset: 0; z-index: 40; pointer-events: none; width: 100%; height: 100%; }
 
 #portrait { position: fixed; inset: 0; z-index: 100; background: #1b1740; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; font-size: 6vw; font-weight: 900; text-align: center; }
@@ -189,7 +191,7 @@ h1 { margin: 0; font-size: clamp(54px, 15vh, 128px); line-height: .88; letter-sp
 /* ---------- phones (short landscape screens) ----------
    The iPad sizes above have minimums that would cover half of a phone, so scale everything by height
    and drop the solid dashboard panel: only the controls float over the view. */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 600px) {
   :root { --b: clamp(60px, 19vh, 86px); --t: clamp(46px, 14vh, 62px); }
 
   #dash { gap: 2vw; padding: 0 calc(var(--safe-r) + 2vw) calc(var(--safe-b) + 6px) calc(var(--safe-l) + 2vw); background: none; border: 0; box-shadow: none; pointer-events: none; }
