@@ -47,19 +47,21 @@ export function ground(scene, color, w = 600, d = 600) {
   return m;
 }
 
-let shadowTex = null;
+let shadowTex = null; const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 /** Soft round shadow; keep it at floor height under whatever casts it. */
 export function shadow(size = 2) {
   if (!shadowTex) {
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
     r.addColorStop(0, 'rgba(20,30,50,.5)'); r.addColorStop(1, 'rgba(20,30,50,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); shadowTex = new THREE.CanvasTexture(c);
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  const m = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   m.scale.set(size, 1, size); m.renderOrder = 1; return m;
 }
 
-/** Remove everything a round built (shared geometry stays cached by the caller). */
-export function clearGroup(group) { while (group.children.length) group.remove(group.children[0]); }
+/** Mark a shape that is only used in this round: clearGroup then frees its memory. */
+export const once = (geo) => { geo.userData.once = true; return geo; };
+/** Remove everything a round built. Shapes stay in memory for the next round, unless they are marked with once(). */
+export function clearGroup(group) { group.traverse((o) => { if (o.geometry?.userData.once) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); while (group.children.length) group.remove(group.children[0]); }
 
 /** Add a mesh at a position, in one line. */
 export function put(parent, geo, material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); parent.add(m); return m; }

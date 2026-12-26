@@ -22,7 +22,26 @@ button { font: inherit; border: 0; padding: 0; cursor: pointer; touch-action: ma
 .pad.right { right: calc(var(--r) + var(--s) * .06); }
 .pad.left { left: calc(var(--l) + var(--s) * .06); }
 .pad.down { transform: translateY(calc(var(--s) * .015)) scale(.92); box-shadow: 0 calc(var(--s) * .005) 0 rgba(20, 30, 60, .35); }
+/* round action buttons with their own touch area */
+.pad.tap { pointer-events: auto; touch-action: none; }
+.pad.mid { left: 50%; margin-left: calc(var(--s) * -.135); }
+.pad.high { right: calc(var(--r) + var(--s) * .06); bottom: calc(var(--b) + var(--s) * .37); }
+.pad.wait { filter: none; opacity: .45; }
+
+/* big picture cards to choose from */
+.cards { position: fixed; inset: 0; z-index: 18; display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * .07); background: rgba(20, 30, 60, .45); transition: opacity .25s; }
+.card { width: calc(var(--s) * .46); height: calc(var(--s) * .56); border-radius: calc(var(--s) * .08); background: var(--c); border: calc(var(--s) * .018) solid #fff; box-shadow: 0 calc(var(--s) * .025) 0 rgba(20, 30, 60, .45); display: flex; align-items: center; justify-content: center; animation: card .45s cubic-bezier(.34, 1.56, .64, 1) both; }
+.card span { font-size: calc(var(--s) * .25); line-height: 1.05; pointer-events: none; animation: nudge 1.5s ease-in-out infinite; }
+.cards.low { align-items: flex-end; padding-bottom: calc(var(--b) + var(--s) * .05); background: none; }
+.low .card { width: calc(var(--s) * .36); height: calc(var(--s) * .36); } .low .card span { font-size: calc(var(--s) * .2); }
+.card:nth-child(2) span { animation-delay: -.5s; } .card:nth-child(3) span { animation-delay: -1s; }
+.card.taken { transform: scale(1.18); background: #ffd23f; animation: none; transition: transform .2s; }
+@keyframes card { from { transform: translateY(60vh) rotate(12deg); } }
+@keyframes nudge { 50% { transform: translateY(-6%) scale(1.1) rotate(-4deg); } }
+@media (orientation: portrait) { .cards { gap: calc(var(--s) * .03); } .card { width: calc(var(--s) * .3); height: calc(var(--s) * .4); } .card span { font-size: calc(var(--s) * .17); } }
+
 .hand { position: fixed; z-index: 11; right: calc(var(--r) + var(--s) * .1); bottom: calc(var(--b) + var(--s) * .0); font-size: calc(var(--s) * .15); line-height: 1; pointer-events: none; animation: tap 1s ease-in-out infinite; }
+.hand.swipe { animation: swipe 2.4s ease-in-out infinite; }
 .off { opacity: 0 !important; pointer-events: none !important; visibility: hidden; transition: opacity .3s, visibility 0s .3s !important; animation: none !important; } /* hidden things must not cost drawing time */
 
 .title { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--top) + 5vh) 16px calc(var(--b) + 6vh); transition: opacity .35s; }
@@ -34,4 +53,10 @@ h1 { margin: 0; font-size: calc(var(--s) * .17); line-height: 1; text-align: cen
 .float { position: fixed; z-index: 15; font-size: calc(var(--s) * .1); line-height: 1; white-space: nowrap; pointer-events: none; animation: float 1.1s ease-out both; will-change: transform, opacity; -webkit-text-stroke: calc(var(--s) * .015) #2b3a55; paint-order: stroke fill; }
 @keyframes float { 0% { transform: translate(-50%, -50%) scale(.2); } 25% { transform: translate(-50%, -80%) scale(1.25); } 40% { transform: translate(-50%, -90%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -190%) scale(.9); opacity: 0; } }
 @keyframes pulse { 50% { transform: scale(1.08); } }
+@keyframes swipe { 0%, 100% { transform: translate(-30vw, 0); } 50% { transform: translate(-65vw, -18vh) scale(.9); } }
 @keyframes tap { 50% { transform: translateY(calc(var(--s) * -.05)) scale(.9); } }
+
+/* a column of small tools on the right: the chosen one is bright (g.button(key, icon, chosen)) */
+.pad.tool { width: calc(var(--s) * .2); height: calc(var(--s) * .2); font-size: calc(var(--s) * .1); right: calc(var(--r) + var(--s) * .04); }
+.pad.t1 { bottom: calc(var(--b) + var(--s) * .53); } .pad.t2 { bottom: calc(var(--b) + var(--s) * .29); } .pad.t3 { bottom: calc(var(--b) + var(--s) * .05); }
+.pad.tool:not(.wait) { transform: scale(1.12); } .pad.tool.wait { opacity: .6; }

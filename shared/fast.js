@@ -216,15 +216,15 @@ function makeStats(renderer) {
 
 /** Sky: a gradient drawn last, so only where nothing else is. Much cheaper than a background picture. */
 export function makeSky(scene, top, bottom, at = 0.38) {
-  const geo = new THREE.BufferGeometry(), t = new THREE.Color(), b = new THREE.Color(), low = at * 2 - 1;
-  t.set(top).getRGB(t, THREE.SRGBColorSpace); b.set(bottom).getRGB(b, THREE.SRGBColorSpace);
-  const row = (y, c) => [[-1, y, c], [1, y, c]], v = [...row(1, t), ...row(low, b), ...row(-1, b)];
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(v.flatMap(([x, y]) => [x, y, 1]), 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(v.flatMap(([, , c]) => [c.r, c.g, c.b]), 3));
+  const geo = new THREE.BufferGeometry(), t = new THREE.Color(), b = new THREE.Color(), low = at * 2 - 1, col = new THREE.Float32BufferAttribute(new Float32Array(18), 3);
+  const colour = (top, bottom) => { t.set(top).getRGB(t, THREE.SRGBColorSpace); b.set(bottom).getRGB(b, THREE.SRGBColorSpace); for (let i = 0; i < 6; i++) { const c = i < 2 ? t : b; col.setXYZ(i, c.r, c.g, c.b); } col.needsUpdate = true; };
+  colour(top, bottom);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([1, low, -1].flatMap((y) => [-1, y, 1, 1, y, 1]), 3));
+  geo.setAttribute('color', col);
   geo.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]);
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ depthWrite: false, vertexColors: true,
     vertexShader: 'varying mediump vec3 c; void main() { c = color; gl_Position = vec4( position.xy, 1.0, 1.0 ); }', fragmentShader: 'varying mediump vec3 c; void main() { gl_FragColor = vec4( c, 1.0 ); }' }));
-  m.frustumCulled = false; m.renderOrder = 90; scene.add(m); return m;
+  m.frustumCulled = false; m.renderOrder = 90; m.userData.paint = colour; scene.add(m); return m;
 }
 
 /** Build every shader now, hidden things included, so nothing stutters the first time it shows up. */

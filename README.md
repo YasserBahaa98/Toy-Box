@@ -1,10 +1,16 @@
 # Toy Box
 
-Tiny 3D games for a very small child: one or two buttons, nobody loses, lots of things go boom.
+Tiny 3D games for a very small child: simple to play, silly choices, nobody loses, lots of things go boom.
 One page with a grid of games, one app to install, no ads, no accounts. All art and sound is made in code.
 
 | Game | What happens |
 |---|---|
+| Hungry Hole | Drag a hungry hole around, swallow things, grow and pick powers. Spit to break what is too big |
+| Dino Babies | Pick an egg, rub it open, wash the baby, drag food to it: every food does something else |
+| Penguin Slide | Draw slides with a finger, in slippery ice, bouncy jelly or speedy rainbow |
+| Monster Band | Drag monsters onto a stage. Each plays its own part; change the music, tap for solos |
+| Crazy Cars | Build a car from silly parts, then choose how to get past walls, lakes and canyons |
+| Zoo Racers | Pick an animal and something to drive, steer, throw pies |
 | Smash Truck | A monster truck drives into everything and grows. Hold for turbo |
 | Critter Sling | Hold to pull, let go to fling an animal at a tower |
 | Flip Bike | Tap to jump, hold in the air to flip |

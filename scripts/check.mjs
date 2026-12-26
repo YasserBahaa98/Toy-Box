@@ -24,8 +24,9 @@ const spy = () => {
   window.requestAnimationFrame = (cb) => raf((t) => { s.calls = s.tris = 0; const t0 = performance.now(); cb(t); if (!s.calls) return; s.ms.push(performance.now() - t0); s.maxCalls = Math.max(s.maxCalls, s.calls); s.maxTris = Math.max(s.maxTris, s.tris); });
 };
 
-const server = await preview({ preview: { port: 4199, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
-const base = 'http://127.0.0.1:4199/';
+const PORT = Number(process.env.PORT ?? 4199); // set PORT to run two checks side by side
+const server = await preview({ preview: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
+const base = `http://127.0.0.1:${PORT}/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const problems = [], rows = Object.fromEntries(ids.map((id) => [id, { game: id }]));
 const bad = (where, what) => { problems.push(`${where}: ${what}`); };
@@ -62,7 +63,7 @@ async function checkGame(id, screen, size) {
         for (let round = 0; round < (screen === 'phone' ? 2 : 1); round++) {
           let t = 0, state;
           for (; t < 260; t += 6) {
-            state = await page.evaluate(() => { const g = __game.g, key = __game.key; for (let i = 0; i < 2; i++) { if (Math.random() < 0.6) __game.down(key); __game.advance(1.6); __game.up(key); __game.advance(1.4); } return g.state; });
+            state = await page.evaluate(() => { const g = __game.g; for (let i = 0; i < 2; i++) { const key = __game.keys[Math.floor(Math.random() * __game.keys.length)]; const f = g.finger, any = () => Math.random() * 1.7 - 0.85; if (Math.random() < 0.6) { if (key === 'drag') Object.assign(f, { on: true, x: any(), y: any() }); __game.down(key); } for (let k = 0; k < 8; k++) { if (f.on) { f.x += any() * 0.3; f.y += any() * 0.3; } __game.advance(0.2); } f.on = false; __game.up(key); __game.advance(1.4); } return g.state; });
             if (state === 'won') break;
             await page.waitForTimeout(60); // draw a few real frames along the way
             if (round === 0 && (t === 12 || t === 30 || t === 48)) await shot(page, `${id}-${screen}-${t}s`);

@@ -49,6 +49,16 @@ function parts(kind) {
   cache.set(kind, p); return p;
 }
 
+const whole = new Map();
+/** The same animal as ONE still model, for crowds, passengers and rivals (one draw call for many). */
+export function animalGeo(kind) {
+  if (!whole.has(kind)) {
+    const p = parts(kind), at = (g, x, y, z, rz = 0) => { const c = g.clone(); if (rz) c.rotateZ(rz); c.translate(x, y, z); return c; };
+    whole.set(kind, merge([p.body.clone(), at(p.head, 0, 1.42, 0.05), at(p.eyes, 0, 1.42 + p.eyeY, 0.05), at(p.arm, -0.46, 0.9, 0.05, -1.9), at(p.arm, 0.46, 0.9, 0.05, 1.9)]));
+  }
+  return whole.get(kind);
+}
+
 /** a.update(dt) keeps it alive (blink, sway). a.cheer = 1 throws the arms up; it eases back to a.mood. */
 export function makeAnimal(kind = pick(ANIMALS), scale = 1) {
   const p = parts(kind), root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();

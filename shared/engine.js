@@ -8,6 +8,13 @@
 //   g.win()                          the round is over: confetti and a replay button
 //   g.start()                        call last
 //
+// music: { bpm, root } tunes the background music; music: false = the game makes its own.
+// drag: true = steer with a finger: g.finger { on, x, y } follows it (-1..1 across the screen).
+// A button with tap: true is a round action button of its own (at: 'mid' puts it bottom centre), next to the big halves.
+// g.choose([{ icon, color? }, ...], fn)  stops the game and shows big picture cards; fn(index) gets the choice. If nobody
+//                                  chooses, one is picked after a few seconds.
+// g.level starts at 0 and goes up after every win (remembered), so each round can be a new one.
+//
 // Small hands miss buttons, so the WHOLE screen is the button (two buttons: left half / right half).
 import * as THREE from 'three';
 import { makeRenderer, makeSky, warmUp } from './fast.js';
@@ -17,17 +24,19 @@ import { initSynth, resume, suspend, isMuted, setMuted } from './synth.js';
 import { sfx, makeMusic } from './sfx.js';
 import { burstConfetti } from './confetti.js';
 import { clamp, damp } from './math.js';
+import { read, write } from './save.js';
 
+const COLORS = ['#ff5f8f', '#3d9bff', '#36c26e', '#ff9f1c'];
 const h = (tag, cls, html = '', parent = document.body) => {
   const e = document.createElement(tag); e.className = cls; e.innerHTML = html; parent.append(e); return e;
 };
 
-export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, fov = 50, far = 220, fog = [90, 210], music }) {
+export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = [{ key: 'go', icon: '👆' }], drag = false, fov = 50, far = 220, fog = [90, 210], music }) {
   // ---------------------------------------------------------------- 3D
   const canvas = h('canvas', 'gl');
   const picture = makeRenderer(canvas), { renderer } = picture;
   const scene = new THREE.Scene();
-  makeSky(scene, sky[0], sky[1]);
+  const back = makeSky(scene, sky[0], sky[1]);
   scene.fog = new THREE.Fog(sky[1], fog[0], fog[1]);
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.3, far);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xcfcbe0, 2.0));
@@ -44,17 +53,19 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
   const counter = h('div', 'counter', '', hud), bar = h('div', 'bar', '<i><b></b></i><u><span></span></u>', hud);
   const fill = bar.querySelector('b'), knob = bar.querySelector('u'); let barAt = -1, barOn = false, counted = '';
   const mute = h('button', 'mute', isMuted() ? '🔇' : '🔊'); mute.setAttribute('aria-label', 'Sound');
-  const pads = buttons.map((b, i) => {
-    const e = h('div', `pad ${buttons.length > 1 && i === 0 ? 'left' : 'right'} off`, `<span>${b.icon}</span>`);
-    e.style.setProperty('--c', b.color || '#2ecc71'); return e;
+  const sides = drag ? [{ key: 'drag' }] : buttons.filter((b) => !b.tap), keys = [...new Set([...sides, ...buttons].map((b) => b.key))];
+  const pads = buttons.map((b) => {
+    const e = h('div', `pad ${b.tap ? `tap ${b.at ?? 'right'}` : sides.length > 1 && b === sides[0] ? 'left' : 'right'} off`, `<span>${b.icon}</span>`);
+    e.dataset.key = b.key; e.style.setProperty('--c', b.color || '#2ecc71'); return e;
   });
-  const hand = h('div', 'hand off', '👆');
+  const padOf = (key) => pads.find((p) => p.dataset.key === key), cards = h('div', 'cards off'); let choice = null;
+  const hand = h('div', `hand off${drag ? ' swipe' : ''}`, '👆');
   const titleBox = h('div', 'title', `<h1>${title}</h1><button class="play" aria-label="Play">▶</button>`);
   const winBox = h('div', 'title win off', '<h1>🎉 Yay! 🎉</h1><button class="play again" aria-label="Play again">↻</button>');
 
-  const music_ = makeMusic(music);
+  const music_ = music === false ? () => {} : makeMusic(music);
   const g = {
-    id, THREE, scene, camera, renderer, sun, sfx, held: {}, t: 0, idle: 0, state: 'title', fov,
+    id, THREE, scene, camera, renderer, sun, sfx, held: {}, finger: { on: false, x: 0, y: 0 }, level: read(`${id}.level`, 0), t: 0, idle: 0, state: 'title', fov,
     get playing() { return g.state === 'playing'; },
     reset() {}, update() {}, press() {}, release() {},
 
@@ -65,6 +76,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
       if (icon && knob.firstChild.textContent !== icon) knob.firstChild.textContent = icon;
       if (!barOn) { barOn = true; bar.classList.add('on'); }
     },
+    sky(top, bottom) { back.userData.paint(top, bottom); scene.fog.color.set(bottom); },
     /** Big emoji that pops up over a 3D point (or mid-screen). */
     pop(text, at) {
       if (floats > 5) return;
@@ -73,6 +85,17 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
       if (at) { v.copy(at).project(camera); x = clamp((v.x + 1) * 50, 10, 90); y = clamp((1 - v.y) * 50 - 14, 18, 70); }
       e.style.left = `${x}%`; e.style.top = `${y}%`; setTimeout(() => { e.remove(); floats--; }, 1100);
     },
+    /** Change what an action button shows; ready = false greys it out. */
+    button(key, icon, ready = true) { const p = padOf(key), s = p.firstChild; if (icon && s.textContent !== icon) { s.textContent = icon; bump(s); } if (p.classList.contains('wait') === ready) p.classList.toggle('wait', !ready); },
+    choose(list, fn, { wait = 7, low = false } = {}) { // low: smaller cards along the bottom, so the scene stays in view
+      letGo(); cards.innerHTML = ''; cards.classList.remove('off'); cards.classList.toggle('low', low); hand.classList.add('off'); sfx.grow();
+      list.forEach((c, i) => {
+        const e = h('button', 'card', `<span>${c.icon}</span>`, cards); e.style.setProperty('--c', c.color ?? COLORS[i % 4]); e.style.animationDelay = `${i * 0.12}s`;
+        tapOn(e, () => { if (choice?.left < choice?.wait - 0.35) take(i); });
+      });
+      choice = { fn, wait, left: wait, n: list.length };
+    },
+    get choosing() { return !!choice; },
     shake(amount = 0.4) { shake = Math.max(shake, amount); },
     slowmo(speed = 0.3, sec = 0.6) { slow = speed; slowLeft = sec; },
     confetti: burstConfetti,
@@ -86,7 +109,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
     },
     win() {
       if (g.state !== 'playing') return;
-      g.state = 'won'; letGo(); burstConfetti(200); sfx.jingle();
+      g.state = 'won'; g.level++; write(`${id}.level`, g.level); letGo(); burstConfetti(200); sfx.jingle();
       hud.classList.add('off'); pads.forEach((p) => p.classList.add('off')); hand.classList.add('off');
       setTimeout(() => { if (g.state === 'won') { winBox.classList.remove('off'); winAt = performance.now(); } }, 1500);
     },
@@ -97,37 +120,45 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
   const v = new THREE.Vector3(), camP = new THREE.Vector3(), camT = new THREE.Vector3();
   let floats = 0, camReady = false, shake = 0, slow = 1, slowLeft = 0, timers = [], winAt = 0, everPressed = false;
 
+  function take(i) {
+    const { fn } = choice; choice = null; cards.children[i].classList.add('taken'); sfx.coin(4); g.idle = 0; const mine = [...cards.children];
+    setTimeout(() => { if (!choice && cards.contains(mine[0])) cards.classList.add('off'); }, 420); fn(i);
+  }
+
   // ---------------------------------------------------------------- touch: the whole screen is the button
   const pointers = new Map();
   const down = (key) => {
-    if (!g.playing) return;
-    if (!g.held[key]) { g.held[key] = true; pads[buttons.findIndex((b) => b.key === key)].classList.add('down'); }
+    if (!g.playing || choice) return;
+    if (!g.held[key]) { g.held[key] = true; padOf(key)?.classList.add('down'); }
     g.press(key); // every new finger counts, also while another one is resting on the glass
     g.idle = 0; everPressed = true; hand.classList.add('off');
   };
   const up = (key) => {
     if (!g.held[key]) return;
-    g.held[key] = false; pads[buttons.findIndex((b) => b.key === key)].classList.remove('down');
+    g.held[key] = false; padOf(key)?.classList.remove('down');
     if (g.playing) g.release(key);
   };
-  const letGo = () => { pointers.clear(); buttons.forEach((b) => up(b.key)); };
+  const letGo = () => { pointers.clear(); g.finger.on = false; keys.forEach(up); };
   addEventListener('pointerdown', (e) => {
     if (e.target.closest?.('button, a')) return;
-    const key = buttons[buttons.length > 1 && e.clientX > innerWidth / 2 ? 1 : 0].key;
-    pointers.set(e.pointerId, key); down(key);
+    if (choice) return;
+    const key = e.target.closest?.('.pad.tap')?.dataset.key ?? sides[sides.length > 1 && e.clientX > innerWidth / 2 ? 1 : 0].key;
+    pointers.set(e.pointerId, key); if (key === 'drag') point(e); down(key);
   });
-  const lift = (e) => { const key = pointers.get(e.pointerId); if (key === undefined) return; pointers.delete(e.pointerId); if (![...pointers.values()].includes(key)) up(key); };
+  const point = (e) => { g.finger.on = g.playing; g.finger.x = (e.clientX / innerWidth) * 2 - 1; g.finger.y = 1 - (e.clientY / innerHeight) * 2; };
+  if (drag) addEventListener('pointermove', (e) => { if (pointers.get(e.pointerId) === 'drag') point(e); });
+  const lift = (e) => { const key = pointers.get(e.pointerId); if (key === undefined) return; pointers.delete(e.pointerId); if (key === 'drag' && ![...pointers.values()].includes(key)) g.finger.on = false; if (![...pointers.values()].includes(key)) up(key); };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', letGo);
   document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  // keyboard: Space / Right = main button, Left = the other one
-  const keyOf = (e) => (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowUp' ? buttons.at(-1).key : e.code === 'ArrowLeft' ? buttons[0].key : null);
+  // keyboard: Left / Right = the halves, Space / Up = the action button (or the main one)
+  const keyOf = (e) => (e.code === 'Space' || e.code === 'ArrowUp' ? buttons.at(-1).key : e.code === 'ArrowRight' ? sides.at(-1).key : e.code === 'ArrowLeft' ? sides[0].key : null);
   addEventListener('keydown', (e) => { const k = keyOf(e); if (k && !e.repeat) down(k); });
   addEventListener('keyup', (e) => { const k = keyOf(e); if (k) up(k); });
 
   mute.addEventListener('click', () => { setMuted(!isMuted()); mute.textContent = isMuted() ? '🔇' : '🔊'; });
   function begin() {
     initSynth(); sfx.tap(); titleBox.classList.add('off'); winBox.classList.add('off');
-    timers = []; slowLeft = 0; g.idle = 0; g.state = 'playing';
+    timers = []; slowLeft = 0; g.idle = 0; g.state = 'playing'; choice = null; cards.classList.add('off');
     g.reset();
     hud.classList.remove('off'); pads.forEach((p) => p.classList.remove('off')); if (!everPressed) hand.classList.remove('off');
   }
@@ -144,7 +175,9 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
   function step(real) {
     if (slowLeft > 0) { slowLeft -= real; real *= slow; }
     const dt = real;
-    g.t += dt; g.idle = buttons.some((b) => g.held[b.key]) ? 0 : g.idle + dt; // a resting thumb is still playing
+    if (choice && (choice.left -= dt) <= 0) take(Math.floor(Math.random() * choice.n));
+    if (choice) { shake = 0; return; } // the game waits while a card is chosen
+    g.t += dt; g.idle = keys.some((k) => g.held[k]) ? 0 : g.idle + dt; // a resting thumb is still playing
     for (const t of [...timers]) if ((t.left -= dt) <= 0) { timers.splice(timers.indexOf(t), 1); t.fn(); }
     g.update(dt);
     if (g.playing) music_(dt);
@@ -165,7 +198,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
 
   // for scripts/check.mjs: run the game without waiting for real time
   window.__game = {
-    g, begin, down, up, key: buttons.at(-1).key,
+    g, begin, down, up, keys, key: sides.at(-1).key,
     advance(sec) { for (let i = 0; i < sec * 60 && g.state !== 'won'; i++) step(1 / 60); },
   };
   return g;
