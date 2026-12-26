@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { cabinMaterial } from './train.js';
-import { rng, canvasTex } from './geo.js';
+import { rng, canvasTex } from '../../../shared/geo.js';
 import { SEATS, QUOTA } from './route.js';
 
 // Little instanced low-poly people. 5 instanced meshes draw all 24 of them.

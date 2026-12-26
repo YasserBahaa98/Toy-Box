@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, basic } from '../util/shapes.js';
+import { mesh, group, basic, fuse } from '../util/shapes.js';
 
 export const FRUITS = ['apple', 'banana', 'grapes', 'orange'];
 
@@ -57,7 +57,7 @@ export function makeFruit(type) {
       break;
     }
   }
-  return g;
+  return fuse(g);
 }
 
 /** A heart shape for "I'm full!" */
@@ -67,7 +67,7 @@ export function makeHeart() {
   mesh('sphere', pink, { s: 0.22, p: [-0.15, 0.08, 0], parent: g });
   mesh('sphere', pink, { s: 0.22, p: [0.15, 0.08, 0], parent: g });
   mesh('cone', pink, { s: [0.34, 0.42, 0.2], p: [0, -0.16, 0], r: [Math.PI, 0, 0], parent: g });
-  return g;
+  return fuse(g);
 }
 
 /**
@@ -86,6 +86,7 @@ export class ThoughtBubble {
       mesh('circle', rim, { s: r + 0.05, p: [x, y, -0.02], parent: this.inner });
       mesh('circle', white, { s: r, p: [x, y, 0], parent: this.inner });
     }
+    fuse(this.inner, 'basic');
     this.icon = group(this.inner, [0, 0.18, 0.35]);
     this.pips = group(this.inner, [0, -0.6, 0.05]);
     this.pipMeshes = [];

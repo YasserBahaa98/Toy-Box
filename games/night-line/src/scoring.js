@@ -1,3 +1,5 @@
+import { read, write } from '../../../shared/save.js';
+
 // Points are awarded by events (a finished speed zone, a tunnel, a stop, a seated passenger...) so
 // kids see "+N" pop up right when they do something good. Max total = 1000.
 export const MAX = { speed: 300, lights: 270, stops: 240, friends: 150, comfort: 40 };
@@ -14,13 +16,10 @@ export function createScore() {
 }
 
 const KEY = 'nightline.best.v1';
-export function loadBest() {
-  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v.score === 'number') return v; } catch (e) { /* private mode etc. */ }
-  return { score: 0, stars: 0 };
-}
+export const loadBest = () => read(KEY, { score: 0, stars: 0 });
 export function saveBest(score, stars) {
   const old = loadBest();
   const best = { score: Math.max(old.score, score), stars: Math.max(old.stars, stars) };
-  try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { /* ignore */ }
+  write(KEY, best);
   return { best, isNew: score > old.score };
 }

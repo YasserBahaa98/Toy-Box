@@ -3,16 +3,7 @@
 A cute, silly 3D game for a young dinosaur fan. Fly **Lucky the cockatoo** around a bright island world,
 feed the hungry baby dinosaurs, catch glowing bugs for snacks, and do stunts. *Fastooka!*
 
-Built with [three.js](https://threejs.org) + [Vite](https://vitejs.dev), shipped as an installable,
-offline-capable PWA on GitHub Pages. No accounts, no ads, no failing.
-
-**Play:** https://yasserbahaa98.github.io/lucky-dino-feast/
-
-## Install on an Android tablet
-
-1. Open the link above in Chrome or Samsung Internet.
-2. Tap **Install app** on the title screen (or use the browser menu, then *Add to Home screen*).
-3. Lucky's Dino Feast now opens full screen from the home screen and works without internet.
+One of the games in the Toy Box (see the main README for running, installing and deploying).
 
 ## How to play (no reading needed)
 
@@ -42,31 +33,20 @@ purple crest. Tap the crest button at the top to switch colors.
 Keyboard (for testing): arrows/A/D to steer, Up/W/Space to fly up, Down/S to fly down, E to feed,
 C to catch, X/Shift to stunt.
 
-## Develop
-
-```bash
-npm install
-npm run dev        # http://localhost:5173/lucky-dino-feast/
-npm run build      # production build in dist/
-npm run icons      # regenerate PNG icons from public/icon.svg
-```
-
-Every push to `main` builds and deploys to GitHub Pages via `.github/workflows/deploy.yml`.
-
 ## Custom "Fastooka!" voice
 
 The catchphrase is synthesized by default. To use a real recording (for example, recorded from the toy),
-add `public/fastooka.mp3` and push. The game picks it up automatically.
+add `games/dino-feast/fastooka.mp3` and push. The game picks it up automatically.
 
 ## Project layout
 
 ```
 src/
-  main.js            entry: fonts, styles, service worker, game
+  main.js            entry: fonts, styles, game
   game/              game loop, levels, flight, camera, input, save
   actors/            Lucky, dinosaurs, fruit + thought bubbles, bugs
   world/             islands, water, sky, clouds, volcano, weather, eggs + rings, particles
-  ui/                HUD, icons, word bubbles, confetti
+  ui/                HUD, icons, word bubbles
   audio/             WebAudio sound effects + music (no audio files)
 docs/design.md       the original design spec
 ```

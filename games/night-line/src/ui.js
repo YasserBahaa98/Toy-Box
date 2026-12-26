@@ -1,4 +1,5 @@
 import { SIGN_ICON, SEATS, STATION_NAMES } from './route.js';
+import { burstConfetti } from '../../../shared/confetti.js';
 import { MAX, MAX_TOTAL, STAR2, STAR3 } from './scoring.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const el = {
   limitSign: $('limitSign'), limitIcon: $('limitIcon'), limitNum: $('limitNum'),
   menu: $('menu'), play: $('btnPlay'), best: $('best'),
   results: $('results'), stars: $('stars'), rows: $('rows'), resScore: $('resScore'), resBest: $('resBest'), resTitle: $('resTitle'), again: $('btnAgain'),
-  confetti: $('confetti'), fps: $('fps'),
+  fps: $('fps'),
 };
 export { el };
 
@@ -229,28 +230,4 @@ export function showResults(score, stars, bestInfo, hooks) {
 }
 export function hideResults() { el.results.classList.add('hidden'); }
 
-// ---------- confetti (own tiny 2D canvas, only runs while there is something to draw) ----------
-let confParts = [], confRun = false;
-export function burstConfetti(n = 150) {
-  const c = el.confetti, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  c.width = innerWidth * dpr; c.height = innerHeight * dpr;
-  const cols = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2', '#ff922b'];
-  for (let i = 0; i < n; i++) {
-    confParts.push({ x: c.width * (0.2 + Math.random() * 0.6), y: c.height * 0.2, vx: (Math.random() - 0.5) * 16 * dpr, vy: (-6 - Math.random() * 12) * dpr, r: (4 + Math.random() * 6) * dpr, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: cols[i % cols.length], life: 1 });
-  }
-  if (confRun) return; confRun = true;
-  const g = c.getContext('2d');
-  const loop = () => {
-    g.clearRect(0, 0, c.width, c.height);
-    confParts = confParts.filter((p) => p.life > 0 && p.y < c.height + 40);
-    for (const p of confParts) {
-      p.vy += 0.38 * dpr; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va; p.life -= 0.003;
-      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.globalAlpha = Math.min(1, p.life * 3);
-      g.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r); g.restore();
-    }
-    if (confParts.length) requestAnimationFrame(loop); else { confRun = false; g.clearRect(0, 0, c.width, c.height); }
-  };
-  requestAnimationFrame(loop);
-}
-
-export { STATION_NAMES };
+export { STATION_NAMES, burstConfetti };

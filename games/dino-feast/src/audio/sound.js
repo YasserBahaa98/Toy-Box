@@ -1,6 +1,8 @@
 // All sounds are synthesized with WebAudio, so there are no audio files to download.
-// To use a real "Fastooka!" recording later, drop public/fastooka.mp3 in place:
+// To use a real "Fastooka!" recording later, put fastooka.mp3 in games/dino-feast/ and rebuild:
 // it's picked up automatically and used instead of the synth voice.
+
+const [voiceUrl] = Object.values(import.meta.glob('../../fastooka.mp3', { eager: true, query: '?url', import: 'default' }));
 
 export class Sound {
   constructor() {
@@ -46,8 +48,9 @@ export class Sound {
   }
 
   async loadVoice() {
+    if (!voiceUrl) return;
     try {
-      const res = await fetch(new URL('fastooka.mp3', document.baseURI));
+      const res = await fetch(voiceUrl);
       if (!res.ok) return;
       const buf = await res.arrayBuffer();
       this.voiceBuffer = await this.ctx.decodeAudioData(buf);

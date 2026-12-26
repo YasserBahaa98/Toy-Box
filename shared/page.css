@@ -1,0 +1,8 @@
+#home-btn {
+  position: fixed; z-index: 60; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  left: calc(env(safe-area-inset-left, 0px) + 10px); top: calc(env(safe-area-inset-top, 0px) + 10px);
+  width: 46px; height: 46px; border-radius: 50%; background: rgba(30, 40, 70, .5); border: 3px solid rgba(255, 255, 255, .75);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+#home-btn svg { width: 60%; height: 60%; }
+#home-btn:active { transform: scale(.9); }

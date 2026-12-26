@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, toon, basic } from '../util/shapes.js';
+import { mesh, group, toon, basic, fuse } from '../util/shapes.js';
 import { damp, lerp, clamp } from '../util/math.js';
 
 const WHITE = 0xffffff;
@@ -64,7 +64,7 @@ export class LuckyModel {
     for (const sx of [-1, 1]) mesh('sphere', basic(0xffffff), { s: [0.1, 0.015, 0.06], p: [sx * 0.11, 0.08, 0], r: [0, 0, sx * 0.4], parent: this.beakBug });
     this.beakBug.visible = false;
 
-    this.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    fuse(this.root);
   }
 
   buildBody() {
@@ -136,9 +136,9 @@ export class LuckyModel {
     for (const sx of [-1, 1]) {
       const leg = group(this.body, [sx * 0.17, -0.38, 0.04]);
       mesh('cyl', GREY, { s: [0.05, 0.18, 0.05], p: [0, -0.09, 0], parent: leg });
-      const foot = group(leg, [0, -0.19, 0]);
       for (const a of [-0.45, 0, 0.45, Math.PI]) {
-        const toe = group(foot, null, [0, a, 0]);
+        const toe = group(leg, [0, -0.19, 0], [0, a, 0]);
+        toe.userData.still = true;
         mesh('sphere', GREY, { s: [0.035, 0.035, a === Math.PI ? 0.06 : 0.09], p: [0, 0, a === Math.PI ? 0.05 : 0.08], parent: toe });
       }
       this.legs.push(leg);

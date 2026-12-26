@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bx, cylY, merge, paint, rng, canvasTex, glowTex } from './geo.js';
+import { bx, cylY, merge, paint, rng, canvasTex, glowTex } from '../../../shared/geo.js';
 import { noBend, noCull } from './bend.js';
 import { TOTAL, STATIONS, STATION_NAMES, STATION_ICONS, TUNNELS, BRIDGE, VILLAGE, ZONES, PLAT, SIGN_ICON, signDist } from './route.js';
 

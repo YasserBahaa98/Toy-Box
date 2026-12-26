@@ -1,0 +1,23 @@
+# Toy Box
+
+Games for a very small child on an OPPO A6 (landscape, about 785 x 360 page units, slow GPU). See README.md for layout and commands.
+
+## Rules for games
+- One or two buttons. No reading needed, no losing, no timers. If nobody touches it, it keeps playing itself (`g.idle`).
+- Rounds of about 1 to 2 minutes that end in a party and a replay button.
+- Original characters and names only. Art and sound in code; no image, audio or video files (thumb.jpg is generated).
+- `shared/` is a toolbox, not a requirement. Use it when it fits; a very different game can ignore it.
+  Put something in `shared/` only when a second game needs it.
+- Start every localStorage key with the game's id (one site, shared storage). Use `shared/save.js`.
+
+## Speed
+- Budget: 130 draw calls, 120k triangles per frame (`scripts/check.mjs`). A game may raise it with `"budget"` in game.json, with a good reason.
+- Many copies: `scatter` (still) or `makeCrowd` (moving). Static models: merge with `join`. No shadow maps, no post-processing.
+- Don't allocate in the frame loop.
+
+## Before pushing
+- `npm run check` must pass. After editing `shared/`, run it for all games; for one game `node scripts/check.mjs <id>` after a build.
+- Look at the game: `node scripts/check.mjs <id> --shots <dir>`.
+- Changed how a game looks? `npm run thumbs -- <id>`.
+- Pin three.js exactly. Upgrading it touches every game, and Night Line patches its shaders (`games/night-line/src/bend.js`).
+- Pushing to `main` publishes the site.

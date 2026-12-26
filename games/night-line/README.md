@@ -3,14 +3,7 @@
 A tap-to-drive 3D train game for young kids, built for **iPad Safari (landscape)** with **Three.js + Vite**.
 No asset files at all: every model, texture and sound is generated in code, so the whole game is ~150 KB gzipped.
 
-## Play it
-
-```bash
-npm install
-npm run dev        # http://localhost:5173  (also reachable from an iPad on the same Wi-Fi: use the "Network" URL Vite prints)
-npm run build      # static site in ./dist
-npm run preview    # serve ./dist locally
-```
+One of the games in the Toy Box (see the main README for running, installing and deploying).
 
 On a keyboard: hold ↑/W to go, ↓/S to brake, H = headlight, L = seat lights, C = switch camera.
 
@@ -40,26 +33,6 @@ Add `?fps` to the URL to show a tiny FPS / draw-call counter.
 3. **Stations** – 3 stations. The train auto-slows; tap STOP at the green beacon. Passengers walk on and fill the 24 seats (counter at the top). Use the camera strip to watch them board.
 4. **Score + stars** – 1000 points max (speed 300 · lights 270 · stops 240 · friends 150 · comfort 40). ⭐ at 0, ⭐⭐ at 600, ⭐⭐⭐ at 850. Best score is saved in `localStorage`. Nothing is ever "game over".
 
-## iPad tips
-* Open the deployed URL in Safari → Share → **Add to Home Screen** → it launches fullscreen (PWA meta tags + manifest included).
-* WebAudio follows the iPad's silent switch / ringer volume on some iOS versions; the game plays a silent looping `<audio>` to force the media channel, but if there is no sound check the side switch and volume.
-* Landscape only – portrait shows a "turn your device sideways" screen.
-* On phones (landscape, 600 px tall or less) the HUD switches to a compact layout with controls floating over the view.
-
-## Free hosting (pick one – it's just static files)
-
-**Cloudflare Pages** (recommended: fast, free, unlimited bandwidth)
-1. Push this folder to a GitHub repo.
-2. Cloudflare dashboard → Workers & Pages → Create → Pages → connect the repo.
-3. Build command `npm run build`, output directory `dist`. Done – you get `https://<name>.pages.dev`.
-
-**GitHub Pages** (workflow already included in `.github/workflows/deploy.yml`)
-1. Push to a GitHub repo's `main` branch.
-2. Settings → Pages → Source: **GitHub Actions**. Every push then builds and deploys `dist`.
-3. `vite.config.js` already uses `base: './'`, so sub-path URLs (`user.github.io/repo/`) work.
-
-**Netlify / itch.io** – drag-and-drop the `dist` folder.
-
 ## Performance notes (iPad-friendly by design)
 * ≈ 35–70 draw calls and ≈ 55–60k triangles per frame (measured in real Chrome via DevTools: ~0.6 ms/frame on a desktop GPU at 2× pixel ratio – lots of headroom; only the iPad itself can confirm 60 fps, so open it with `?fps` there).
 * Pixel ratio capped at 2, **no shadow maps, no post-processing**, only **one real light** (the headlight `SpotLight`) + a hemisphere light. Window glow, tunnel lamps, headlight cone, carriage lights are all emissive/additive fakes.
@@ -75,11 +48,10 @@ src/world.js       sky, ground, track, bridge, tunnels, stations, signs, trees, 
 src/train.js       locomotive, carriages, wheels, headlight + passenger-light logic
 src/cab.js         cab interior (desk, levers, switches, dial, horn cord) + animated driver (two-bone IK arms)
 src/passengers.js  instanced passengers, boarding paths, happy/sad faces
-src/ui.js          HUD, gauge, banners, results screen, confetti
-src/audio.js       procedural WebAudio: engine chug, clacks, horn, chimes, jingles, music box
+src/ui.js          HUD, gauge, banners, results screen
+src/audio.js       train sounds on top of shared/synth.js: engine chug, clacks, horn, chimes, jingles, music box
 src/scoring.js     point weights, star thresholds, localStorage best
 src/fx.js          pooled steam + spark particles
-scripts/make-icons.mjs   regenerates the PWA icons (no dependencies)
 ```
 
 Want it easier/harder? Tweak `STEPS`, `ZONES`, `TUNNELS` in `src/route.js` and the thresholds in `src/scoring.js`.

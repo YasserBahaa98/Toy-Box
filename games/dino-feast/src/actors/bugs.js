@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, basic, glowTex } from '../util/shapes.js';
+import { mesh, group, basic, glowTex, fuse } from '../util/shapes.js';
 import { rand, pick } from '../util/math.js';
 import { DINO_SPOTS, PLAY_RADIUS } from '../world/world.js';
 
@@ -20,6 +20,7 @@ export class Bugs {
       mesh('sphere', basic(0xd4ff4a), { s: [0.24, 0.24, 0.32], p: [0, 0, -0.08], parent: body });
       mesh('sphere', 0x3a2f4a, { s: 0.16, p: [0, 0.04, 0.24], parent: body });
       for (const sx of [-1, 1]) mesh('sphere', basic(0xffffff), { s: 0.05, p: [sx * 0.08, 0.1, 0.36], parent: body });
+      fuse(body, 'basic');
       const wings = [];
       for (const sx of [-1, 1]) {
         const w = group(body, [sx * 0.08, 0.16, 0]);
@@ -57,8 +58,9 @@ export class Bugs {
     b.home.set(x, y, z);
   }
 
-  update(dt, t) {
+  update(dt, t, eye) {
     for (const b of this.list) {
+      b.body.visible = b.state === 'caught' || b.g.position.distanceToSquared(eye) < 30 * 30; // far away only the glow shows
       if (b.state === 'gone') {
         b.timer -= dt;
         if (b.timer <= 0) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, basic, glowTex } from '../util/shapes.js';
+import { mesh, group, basic, glowTex, fuse } from '../util/shapes.js';
 import { MAX_ALT } from './world.js';
 
 // Hidden eggs: one tucked away on each kind of island, plus one way up in the clouds.
@@ -35,6 +35,7 @@ export class Collectibles {
         const c = new THREE.Color(eggSpots[k % eggSpots.length]).getHex();
         mesh('sphere', c, { s: [0.13, 0.13, 0.06], p: [Math.cos(a) * 0.5, yy, Math.sin(a) * 0.5], r: [0, -a + Math.PI / 2, 0], parent: inner });
       }
+      fuse(inner);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff0a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       glow.scale.setScalar(3.2);
       g.add(glow);

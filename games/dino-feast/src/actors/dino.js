@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, cuteEye, blobShadow, toon } from '../util/shapes.js';
+import { mesh, group, cuteEye, blobShadow, toon, fuse } from '../util/shapes.js';
 import { ease } from '../util/tween.js';
 import { clamp, damp, dampAngle, wrapAngle, rand } from '../util/math.js';
 import { ThoughtBubble } from './fruit.js';
@@ -51,6 +51,7 @@ export class Dino {
     if (type === 'rex') this.buildRex();
     else if (type === 'longneck') this.buildLongneck();
     else this.buildTrike();
+    fuse(this.rig);
 
     // Lucky glides over dinosaurs instead of through them
     this.height = { rex: 4.4, longneck: 6.2, trike: 3.5 }[type] * size;

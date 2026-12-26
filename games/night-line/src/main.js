@@ -22,7 +22,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 800);
 
@@ -431,7 +431,11 @@ function driveUpdate(dt) {
 const tmpV = new THREE.Vector3();
 let puffAcc = 0, idleAcc = 0;
 
+let lastDraw = 0;
 function frame(now) {
+  const drawNow = performance.now();
+  if (drawNow - lastDraw < 10) return; // 120 Hz screens: 60 pictures a second is plenty and keeps the phone cool
+  lastDraw = drawNow;
   const dt = clamp((now - (frame.last || now)) / 1000, 0, 0.05); frame.last = Math.max(now, frame.last || 0);
   G.t += dt;
   const t = G.t;
@@ -507,14 +511,7 @@ let fpsOn = /[?&]fps/.test(location.search), fpsN = 0, fpsT = 0;
 if (fpsOn) UI.el.fps.classList.remove('hidden');
 
 // ------------------------------------------------------------------ boot
-UI.setMuteIcon(false);
-// version + screen size on the start screen, to diagnose phones that show an old layout
-const showVersion = () => {
-  const app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-  document.getElementById('ver').textContent = `${__BUILD__} · ${innerWidth}×${innerHeight} · ${app ? 'app' : 'browser'}`;
-};
-addEventListener('resize', showVersion);
-showVersion();
+UI.setMuteIcon(Audio.isMuted());
 reset();
 UI.showMenu(loadBest());
 renderer.setAnimationLoop(frame);

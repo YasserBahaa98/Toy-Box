@@ -54,7 +54,7 @@ button {
   gap: 10px;
   align-items: center;
 }
-#hud .top-left { left: var(--edge); }
+#hud .top-left { left: calc(var(--edge) + 56px); } /* room for the home button */
 #hud .top-right { right: var(--edge); }
 #hud .top-center { left: 50%; transform: translateX(-50%); }
 
@@ -219,8 +219,6 @@ button {
   100% { transform: translate(-50%, -190%) scale(0.9); opacity: 0; }
 }
 
-#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
-
 /* ---------- Unlock popup ---------- */
 #unlock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 6; }
 .unlock-card {
@@ -283,20 +281,6 @@ button {
 #play-btn:active { transform: translateY(6px); box-shadow: 0 4px 0 #c46a00; }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 
-.install {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 22px 0 14px;
-  border-radius: 999px;
-  background: #2b3a55;
-  color: #fff;
-  font-size: 20px;
-  font-weight: 600;
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
-}
-.install .ico { width: 30px; height: 30px; }
 
 /* ---------- Portrait warning ---------- */
 #rotate {

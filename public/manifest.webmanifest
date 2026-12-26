@@ -1,15 +1,17 @@
 {
-  "name": "Night Line",
-  "short_name": "Night Line",
-  "description": "Drive the little night train!",
+  "name": "Toy Box",
+  "short_name": "Toy Box",
+  "description": "Little 3D games for little hands",
   "start_url": "./",
+  "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#1b1740",
-  "theme_color": "#1b1740",
+  "background_color": "#3fb8f0",
+  "theme_color": "#3fb8f0",
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

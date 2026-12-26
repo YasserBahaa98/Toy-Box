@@ -1,7 +1,9 @@
-// All sound is synthesised with WebAudio - no files. Must be init()'d from a user gesture (iOS).
-let ctx = null;
-let master, sfxBus, musicBus, rumbleGain, rumbleFilter, noiseBuf, hissGain, squealGain;
-let muted = false;
+import { ctx, master, sfxBus, noiseBuf, tone, noise, initSynth, resume, suspend, isMuted, setMuted } from '../../../shared/synth.js';
+
+export { resume, suspend, isMuted, setMuted };
+
+// Train sounds, built on the shared synth. Must be init()'d from a user gesture (iOS).
+let musicBus, rumbleGain, rumbleFilter, hissGain, squealGain;
 let chuffAcc = 0, clackAcc = 0, musicAcc = 0, musicStep = 0, dark = 0;
 let lastOver = 0;
 
@@ -9,12 +11,7 @@ const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
 const PENTA_DARK = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25]; // lower, softer in tunnels
 
 export function init() {
-  if (ctx) { resume(); return; }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.85; master.connect(ctx.destination);
-  sfxBus = ctx.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+  if (!initSynth()) return;
 
   // music bus with a little echo
   musicBus = ctx.createGain(); musicBus.gain.value = 0.5; musicBus.connect(master);
@@ -22,11 +19,6 @@ export function init() {
   const fb = ctx.createGain(); fb.gain.value = 0.38;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
   musicBus.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); lp.connect(master);
-
-  // 2 s of white noise, reused by every whoosh / chuff / clack
-  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const d = noiseBuf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
   // constant rolling rumble, volume follows speed
   const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
@@ -50,63 +42,6 @@ export function init() {
     wobbleAmt.connect(o.frequency); o.connect(g); g.connect(squealGain); o.start();
   }
   wobble.start();
-
-  unlockIOS();
-  resume();
-}
-
-// iOS plays WebAudio through the "ringer" channel; a looping silent <audio> flips it to media playback.
-function unlockIOS() {
-  try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
-  } catch (e) { /* ignore */ }
-  try {
-    const rate = 8000, n = 800;
-    const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    w(36, 'data'); v.setUint32(40, n * 2, true);
-    const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
-    a.loop = true; a.volume = 0.01; a.setAttribute('playsinline', '');
-    a.play().catch(() => {});
-  } catch (e) { /* ignore */ }
-}
-
-export function resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
-export function suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
-export function isMuted() { return muted; }
-export function setMuted(m) {
-  muted = m;
-  if (master) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05);
-}
-
-function tone({ f = 440, f2 = null, type = 'sine', t = 0, d = 0.2, v = 0.2, a = 0.006, dest = null }) {
-  if (!ctx) return;
-  const t0 = ctx.currentTime + t;
-  const o = ctx.createOscillator(); const g = ctx.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t0);
-  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(v, t0 + a);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-  o.connect(g); g.connect(dest || sfxBus);
-  o.start(t0); o.stop(t0 + d + 0.05);
-}
-
-function noise({ t = 0, d = 0.1, v = 0.2, f = 800, q = 1, type = 'bandpass', f2 = null, dest = null }) {
-  if (!ctx) return;
-  const t0 = ctx.currentTime + t;
-  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-  const flt = ctx.createBiquadFilter(); flt.type = type; flt.frequency.setValueAtTime(f, t0); flt.Q.value = q;
-  if (f2) flt.frequency.exponentialRampToValueAtTime(f2, t0 + d);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(v, t0 + Math.min(0.012, d / 3));
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-  s.connect(flt); flt.connect(g); g.connect(dest || sfxBus);
-  s.start(t0, Math.random() * 1.5, d + 0.05);
 }
 
 export const sfx = {

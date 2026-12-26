@@ -12,7 +12,8 @@ import { Bugs } from '../actors/bugs.js';
 import { CREST_COLORS } from '../actors/lucky.js';
 import { Sound } from '../audio/sound.js';
 import { Fx } from '../ui/fx.js';
-import { Confetti } from '../ui/confetti.js';
+import { burstConfetti } from '../../../../shared/confetti.js';
+import { isMuted, setMuted } from '../../../../shared/synth.js';
 import { Hud } from '../ui/hud.js';
 import { ICONS } from '../ui/icons.js';
 import { Player } from './player.js';
@@ -70,7 +71,7 @@ export class Game {
     this.weather = new Weather(scene, this.world, { hemi, sun });
     this.particles = new Particles(scene);
     this.fx = new Fx(document.getElementById('fx'), this.camera);
-    this.confetti = new Confetti(document.getElementById('confetti'));
+    this.confetti = { burst: burstConfetti };
     this.input = new Input(document.getElementById('controls'));
     this.ctx = { anim: this.anim, sound: this.sound, world: this.world, particles: this.particles, fx: this.fx, scene };
 
@@ -81,6 +82,7 @@ export class Game {
     this.arrow = this.buildArrow();
 
     this.save = loadSave();
+    this.save.muted = isMuted(); // one sound setting for all games
     this.collect = new Collectibles(scene, this.world, this.save.eggs);
     this.hud = new Hud(this);
     this.player.model.setCrestColor(CREST_COLORS[this.save.crest] ?? CREST_COLORS.yellow);
@@ -103,6 +105,7 @@ export class Game {
     this.catchTarget = null;
     this.rainAt = Infinity;
     this.watchId = 0;
+    this.lastDraw = 0;
     this.perf = { t: 0, frames: 0 };
 
     this.player.reset(0, 10, -10, 0);
@@ -120,6 +123,9 @@ export class Game {
   // ---------- main loop ----------
 
   frame() {
+    const now = performance.now();
+    if (now - this.lastDraw < 10) return; // 120 Hz screens: 60 pictures a second is plenty and keeps the phone cool
+    this.lastDraw = now;
     const dt = Math.min(this.clock.getDelta(), 1 / 20);
     this.time += dt;
     const t = this.time;
@@ -130,7 +136,7 @@ export class Game {
 
     for (const d of this.dinos) d.update(dt, t, this.player.pos, this.camera);
     for (const b of this.babies) b.update(dt, t, this.player.pos, this.camera);
-    this.bugs.update(dt, t);
+    this.bugs.update(dt, t, this.camera.position);
     this.world.update(dt, t);
     this.weather.update(dt, t, this.player.pos, this.camera, this.state === 'title' ? null : this.sound);
     this.bugs.glowBoost = this.weather.dusk;
@@ -232,15 +238,15 @@ export class Game {
   }
 
   adaptQuality(dt) {
-    // drop resolution a little if the tablet struggles
+    // drop resolution a little if the phone or tablet struggles
     if (this.state === 'title') return;
     const pf = this.perf;
     pf.t += dt;
     pf.frames++;
-    if (pf.t > 3) {
+    if (pf.t > 1.5) {
       const avg = pf.t / pf.frames;
-      if (avg > 1 / 40 && this.pixelRatio > 1) {
-        this.pixelRatio = Math.max(1, this.pixelRatio - 0.25);
+      if (avg > 1 / 50 && this.pixelRatio > 0.8) {
+        this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.85);
         this.renderer.setPixelRatio(this.pixelRatio);
       }
       pf.t = 0;
@@ -943,6 +949,7 @@ export class Game {
 
   toggleMute() {
     this.save.muted = !this.save.muted;
+    setMuted(this.save.muted);
     this.sound.setMuted(this.save.muted);
     this.hud.setMuted(this.save.muted);
     storeSave(this.save);

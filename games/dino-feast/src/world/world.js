@@ -131,7 +131,7 @@ export class World {
   }
 
   buildSky() {
-    const geo = new THREE.SphereGeometry(600, 32, 16);
+    const geo = new THREE.SphereGeometry(600, 20, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -398,9 +398,16 @@ export class World {
       place(cone, i % 2 ? 0x7fbf8f : 0x8fc9a0, Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d, rand(35, 60), h, rand(35, 60), 0, rand(0, 3), 0);
     }
 
-    const merged = mergeGeometries(parts);
-    const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    this.group.add(mesh);
+    // one mesh per island (plus one for the horizon), so islands behind the camera are skipped
+    const byIsland = new Map();
+    for (const g of parts) {
+      const [x, , z] = g.attributes.position.array;
+      const isl = ISLANDS.find((i) => Math.hypot(x - i.x, z - i.z) < i.r * 1.3);
+      if (!byIsland.has(isl)) byIsland.set(isl, []);
+      byIsland.get(isl).push(g);
+    }
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    for (const list of byIsland.values()) this.group.add(new THREE.Mesh(mergeGeometries(list), mat));
   }
 
   buildClouds() {
@@ -416,7 +423,7 @@ export class World {
         puffs.push({ x: cx + (i - n / 2) * 3.4 + rand(-1, 1), y: cy + rand(-1, 1.5), z: cz + rand(-2, 2), s, sy: s * 0.75 });
       }
     }
-    const geo = new THREE.IcosahedronGeometry(1, 2);
+    const geo = new THREE.IcosahedronGeometry(1, 1);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xbfd8ee, emissiveIntensity: 0.55 });
     this.clouds = new THREE.InstancedMesh(geo, mat, puffs.length);
     this.cloudPuffs = puffs;

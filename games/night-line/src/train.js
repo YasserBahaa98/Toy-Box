@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bx, cylZ, cylY, sph, paint, merge, glowTex } from './geo.js';
+import { bx, cylZ, cylY, sph, paint, merge, glowTex } from '../../../shared/geo.js';
 
 // Shared "interior light" amount (0..1). Anything built with cabinMaterial() brightens when the passenger lights are on.
 export const cabin = { value: 0 };

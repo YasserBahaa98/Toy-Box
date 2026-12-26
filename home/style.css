@@ -1,0 +1,16 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+:root { --gap: clamp(12px, 2.4vmin, 24px); --side: max(18px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+html { background: #3fb8f0; overscroll-behavior: none; touch-action: pan-y; }
+body { margin: 0; min-height: 100dvh; padding: calc(env(safe-area-inset-top, 0px) + var(--gap)) var(--side) calc(env(safe-area-inset-bottom, 0px) + var(--gap)); font: 700 18px/1.1 'Fredoka', 'Arial Rounded MT Bold', system-ui, sans-serif; color: #fff; display: flex; flex-direction: column; gap: var(--gap); }
+header { display: flex; align-items: center; justify-content: space-between; }
+h1 { margin: 0; font-size: clamp(30px, 8vmin, 60px); line-height: 1; -webkit-text-stroke: .16em #2b3a55; paint-order: stroke fill; }
+button { font: inherit; color: #2b3a55; background: #ffe14d; border: 0; border-radius: 99px; min-height: 44px; padding: 0 20px; box-shadow: 0 4px 0 rgba(43, 58, 85, .3); }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(150px, 27vw, 300px)), 1fr)); gap: var(--gap); }
+/* content-visibility: tiles that are scrolled out of view cost nothing */
+.tile { display: block; min-width: 0; border-radius: 22px; overflow: hidden; background: var(--c); border: 5px solid #fff; box-shadow: 0 6px 0 rgba(43, 58, 85, .28); text-decoration: none; color: #fff; text-align: center; transition: transform .1s; content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.tile:active { transform: translateY(4px) scale(.97); }
+.tile img { display: block; width: 100%; height: auto; aspect-ratio: 480 / 300; object-fit: cover; }
+.tile img:not([src]) { visibility: hidden; }
+.tile span { display: block; padding: 8px 6px 10px; font-size: clamp(17px, 4.6vmin, 26px); text-shadow: 0 2px 0 rgba(43, 58, 85, .55); }
+.tile:focus-visible, button:focus-visible { outline: 4px solid #ffe14d; outline-offset: 2px; }
+footer { font: 11px/1 monospace; text-align: right; color: #0d4a6b; }

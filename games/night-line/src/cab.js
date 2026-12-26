@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bx, cylY, cylZ, sph, paint, merge } from './geo.js';
+import { bx, cylY, cylZ, sph, paint, merge } from '../../../shared/geo.js';
 
 // Driver's cab interior: front wall with windows, control desk with levers / switches / speed dial,
 // a horn cord and the driver, who reaches for whatever the player presses.

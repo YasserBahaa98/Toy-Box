@@ -3,7 +3,7 @@ import { ICONS, hydrateIcons, setIcon } from './icons.js';
 const $ = (id) => document.getElementById(id);
 
 /**
- * Everything on screen that isn't 3D: title, buttons, counters, hints, install.
+ * Everything on screen that isn't 3D: title, buttons, counters, hints.
  */
 export class Hud {
   constructor(game) {
@@ -27,39 +27,8 @@ export class Hud {
     this.muteBtn.addEventListener('click', () => game.toggleMute());
     this.crestBtn.addEventListener('click', () => game.cycleCrest());
 
-    this.setupInstall();
-
     this.hintStage = null;
     this.hintTimer = 0;
-  }
-
-  // ---------- install (PWA) ----------
-
-  setupInstall() {
-    const buttons = [$('install-btn'), $('install-btn-hud')];
-    let deferred = null;
-    const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
-    const show = (on) => buttons.forEach((b) => b.classList.toggle('hidden', !on));
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferred = e;
-      if (!standalone()) show(true);
-    });
-    window.addEventListener('appinstalled', () => show(false));
-    buttons.forEach((b) =>
-      b.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (!deferred) return;
-        deferred.prompt();
-        try {
-          await deferred.userChoice;
-        } catch {
-          /* ignore */
-        }
-        deferred = null;
-        show(false);
-      }),
-    );
   }
 
   // ---------- screens ----------

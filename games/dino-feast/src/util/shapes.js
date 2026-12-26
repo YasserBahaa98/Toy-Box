@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Three-step toon ramp gives everything a soft, cartoon look.
 const gradientMap = (() => {
@@ -49,7 +50,53 @@ export function mesh(geo, mat, { s = 1, p, r, parent } = {}) {
   if (p) m.position.set(p[0], p[1], p[2]);
   if (r) m.rotation.set(r[0], r[1], r[2]);
   if (parent) parent.add(m);
+  // plain coloured parts may be welded together by fuse(); parts with their own material may not
+  if (typeof mat === 'number') m.userData.color = mat;
+  else if (basicCache.get(mat.color?.getHex()) === mat) m.userData.color = mat.color.getHex();
   return m;
+}
+
+// ---------- welding ----------
+// A dinosaur is about 35 little shapes, and drawing 35 things costs a phone far more than drawing one
+// bigger thing. fuse() welds the shapes that sit directly in the same group into a single mesh with painted
+// corners. Groups stay separate, so everything that moves (legs, jaw, eyes, tail) still can.
+const fusedCache = new Map(); // same model + colours = same geometry, so new levels don't pile up memory
+const fusedMat = { toon: new THREE.MeshToonMaterial({ vertexColors: true, gradientMap }), basic: new THREE.MeshBasicMaterial({ vertexColors: true }) };
+const SMALL = { small: new THREE.SphereGeometry(1, 10, 7), tiny: new THREE.SphereGeometry(1, 7, 5) };
+const paintColor = new THREE.Color();
+
+function weld(parts) {
+  return mergeGeometries(parts.map((m) => {
+    let geo = m.geometry;
+    if (geo === GEO.sphere) { // little balls don't need hundreds of triangles
+      const s = Math.max(m.scale.x, m.scale.y, m.scale.z);
+      geo = s < 0.13 ? SMALL.tiny : s < 0.3 ? SMALL.small : s < 0.55 ? GEO.low : geo;
+    }
+    const g = geo.clone().applyMatrix4(m.matrix), n = g.attributes.position.count, c = new Float32Array(n * 3);
+    g.deleteAttribute('uv');
+    paintColor.setHex(m.userData.color);
+    for (let i = 0; i < n; i++) paintColor.toArray(c, i * 3);
+    return g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  }));
+}
+
+/** look: 'toon' (shaded) or 'basic' (flat, glowing). Call once a model is complete. */
+export function fuse(root, look = 'toon') {
+  for (const child of [...root.children]) if (child.isGroup) {
+    if (child.userData.still) { // never moves on its own: its parts can join the parent
+      child.updateMatrix();
+      for (const m of [...child.children]) { m.applyMatrix4(child.matrix); root.add(m); }
+      root.remove(child);
+    } else fuse(child, look);
+  }
+  const parts = root.children.filter((m) => m.isMesh && m.userData.color !== undefined && !m.children.length);
+  if (parts.length < 2) return root;
+  parts.forEach((m) => m.updateMatrix());
+  const key = parts.map((m) => `${m.geometry.id}:${m.userData.color}:${m.matrix.elements.map((v) => v.toFixed(3))}`).join('|');
+  if (!fusedCache.has(key)) fusedCache.set(key, weld(parts));
+  root.remove(...parts);
+  root.add(new THREE.Mesh(fusedCache.get(key), fusedMat[look]));
+  return root;
 }
 
 export function group(parent, p, r) {
