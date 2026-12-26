@@ -111,9 +111,9 @@ g.update = (dt) => {
     if (air && before <= END && x > END) launch(19); // already in the air at the top of the last ramp
     if (!air) {
       const h = H(x), was = H(x - v * dt), fly = y + vy * dt - G * dt * dt;
-      if (fly - h > 0.1 && slope(x) < 0.1 && vy > 3) { // the ground dropped away: we're off!
+      if ((fly - h > 0.1 && slope(x) < 0.1 && vy > 3) || x > END) { // the ground dropped away: we're off! (Past the last ramp always, even after landing right on its edge.)
         air = true; airT = 0; turned = 0; y = fly; vy += 1; sfx.whoosh(); rider.cheer = 1;
-        if (x > END) launch(vy + 3.5);
+        if (x > END) launch(Math.max(vy + 3.5, 14));
       } else { lift = damp(lift, 0, 12, dt); y = h + lift; vy = dt > 0 ? clamp((h - was) / dt, -14, 14) : 0; rot = damp(rot, Math.atan(slope(x)), 16, dt); }
     } else {
       airT += dt; vy -= G * dt * (x > END ? 0.72 : 1); y += vy * dt;

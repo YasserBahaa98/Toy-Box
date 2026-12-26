@@ -12,6 +12,7 @@ Games for a very small child on an OPPO A6 (landscape, about 785 x 360 page unit
 
 ## Speed
 - Budget: 130 draw calls, 120k triangles per frame (`scripts/check.mjs`). A game may raise it with `"budget"` in game.json, with a good reason.
+- Every game uses `shared/fast.js` (`makeRenderer`, `makeSky`, `warmUp`). It replaces three's lambert, basic and toon shaders: read its header for what is supported.
 - Many copies: `scatter` (still) or `makeCrowd` (moving). Static models: merge with `join`. No shadow maps, no post-processing.
 - Don't allocate in the frame loop.
 

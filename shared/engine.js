@@ -118,7 +118,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
   });
   const lift = (e) => { const key = pointers.get(e.pointerId); if (key === undefined) return; pointers.delete(e.pointerId); if (![...pointers.values()].includes(key)) up(key); };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', letGo);
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   // keyboard: Space / Right = main button, Left = the other one
   const keyOf = (e) => (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'ArrowUp' ? buttons.at(-1).key : e.code === 'ArrowLeft' ? buttons[0].key : null);
   addEventListener('keydown', (e) => { const k = keyOf(e); if (k && !e.repeat) down(k); });

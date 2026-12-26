@@ -30,7 +30,7 @@ Pushing to `main` runs the check and then publishes to GitHub Pages. If the chec
 ```
 index.html, home/     the grid
 games/<id>/           one folder per game: index.html, game.json, main.js, thumb.jpg
-shared/               optional toolbox: engine, sounds, animals, scenery, particles, saving
+shared/               optional toolbox: fast drawing, engine, sounds, animals, scenery, particles, saving
 scripts/              check, thumbnails, new-game starter
 public/               app icon, manifest, service worker (sw.js)
 ```
@@ -40,9 +40,14 @@ public/               app icon, manifest, service worker (sw.js)
 * **`shared/` is optional.** A game can have its own look, controls and libraries. The only thing every page gets is
   `shared/page.js`: the home button and offline support.
 * **Updates:** pages are always fetched fresh when online, so the installed app doesn't get stuck on an old version.
-  Games that were opened once also work offline.
+  After the first visit to the grid every game also works offline.
 
 ## Built for a slow phone
 
 The target is an OPPO A6 (720 x 1570 screen). The check fails above 130 draw calls or 120,000 triangles in a frame.
-The engine draws at most 1.5 pixels per page unit, about 60 times a second, and lowers the resolution by itself if a phone can't keep up.
+`shared/fast.js` makes three.js itself cheaper: light and colour are worked out per corner instead of per pixel, the sky is
+drawn last, and the picture starts at a size every phone can manage. It gets smaller by itself if a phone can't keep up, and
+each phone remembers what worked.
+
+**See the real speed on a phone:** on the grid, tap the small version text at the bottom three times quickly. Every game then
+shows a line with frames per second. Three more taps switch it off.

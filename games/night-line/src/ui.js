@@ -196,7 +196,7 @@ export function bind(h) {
   el.play.addEventListener('click', (e) => { e.preventDefault(); h.play(); });
   el.again.addEventListener('click', (e) => { e.preventDefault(); h.again(); });
   // no rubber-banding / pinch / double-tap zoom
-  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 }
