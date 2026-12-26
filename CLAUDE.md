@@ -1,4 +1,4 @@
-# Toy Box
+# Game Box
 
 Games for a very small child on an OPPO A6 (landscape, about 785 x 360 page units, slow GPU). See README.md for layout and commands.
 
@@ -24,4 +24,4 @@ Games for a very small child on an OPPO A6 (landscape, about 785 x 360 page unit
 - Look at the game: `node scripts/check.mjs <id> --shots <dir>`.
 - Changed how a game looks? `npm run thumbs -- <id>`.
 - Pin three.js exactly. Upgrading it touches every game, and Night Line patches its shaders (`games/night-line/src/bend.js`).
-- Pushing to `main` publishes the site.
+- Pushing to `main` publishes the site. Installed apps are tied to its address, so the repo must not be renamed again.

@@ -2,12 +2,12 @@
 //  * pages, manifest: ask the network first (skipping the HTTP cache), fall back to the saved copy
 //  * /assets/ files: their names change whenever their content does, so a saved copy is always right
 //  * once the grid is quiet it sends { keep: [pages] }: every game is saved, and files no game uses any more are dropped
-const CACHE = 'toy-box-v1', NET_TIMEOUT = 1500;
+const CACHE = 'game-box-v1', NET_TIMEOUT = 1500;
 const saved = async (url) => (await caches.open(CACHE)).match(url);
 const plain = (url) => url.split(/[?#]/)[0];
 
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(page(new URL('./', location).href).catch(() => {})); });
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil(caches.delete('toy-box-v1').then(() => self.clients.claim())));
 
 async function save(url, res) { if (res.ok) await (await caches.open(CACHE)).put(url, res); }
 
@@ -52,6 +52,7 @@ async function fixed(e) {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.search === '?new') return; // the grid asks if there is a new version: straight to the network
   if (url.pathname.includes('/assets/')) { e.respondWith(fixed(e)); return; }
   const net = fetch(plain(e.request.url), { cache: 'no-cache' });
   e.waitUntil(net.then((r) => save(plain(e.request.url), r.clone())).catch(() => {})); // a late answer is still saved for next time

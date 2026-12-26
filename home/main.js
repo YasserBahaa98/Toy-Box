@@ -23,6 +23,18 @@ for (const ev of ['contextmenu', 'dragstart']) document.addEventListener(ev, (e)
 // once the grid is quiet, save every game so all of them work without internet
 if (!navigator.connection?.saveData) navigator.serviceWorker?.ready.then((r) => setTimeout(() => r.active?.postMessage({ keep: ['./', ...games.map((g) => `./games/${g.id}/`)] }), 2500));
 
+// back on the grid (from a game, or the app was in the background): if a new version is out, show it. Never inside a game.
+const mine = document.querySelector('script[src*="assets/"]')?.getAttribute('src'); let leaving = false, asking = false;
+async function update() {
+  if (!mine || asking || leaving || document.hidden) return;
+  asking = true;
+  try { const r = await fetch('./?new', { cache: 'no-store' }); if (r.ok && !(await r.text()).includes(mine) && !leaving && !document.hidden) location.reload(); } catch { /* no internet: keep what we have */ }
+  asking = false;
+}
+document.getElementById('grid').addEventListener('click', () => { leaving = true; });
+document.addEventListener('visibilitychange', () => { leaving = false; update(); });
+addEventListener('pageshow', (e) => { leaving = false; if (e.persisted) update(); });
+
 // one install for everything
 const install = document.getElementById('install'); let ask = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; install.hidden = false; });

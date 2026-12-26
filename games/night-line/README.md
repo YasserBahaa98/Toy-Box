@@ -3,7 +3,7 @@
 A tap-to-drive 3D train game for young kids, built for **iPad Safari (landscape)** with **Three.js + Vite**.
 No asset files at all: every model, texture and sound is generated in code, so the whole game is ~150 KB gzipped.
 
-One of the games in the Toy Box (see the main README for running, installing and deploying).
+One of the games in the Game Box (see the main README for running, installing and deploying).
 
 On a keyboard: hold ↑/W to go, ↓/S to brake, H = headlight, L = seat lights, C = switch camera.
 

@@ -3,7 +3,7 @@
 A cute, silly 3D game for a young dinosaur fan. Fly **Lucky the cockatoo** around a bright island world,
 feed the hungry baby dinosaurs, catch glowing bugs for snacks, and do stunts. *Fastooka!*
 
-One of the games in the Toy Box (see the main README for running, installing and deploying).
+One of the games in the Game Box (see the main README for running, installing and deploying).
 
 ## How to play (no reading needed)
 

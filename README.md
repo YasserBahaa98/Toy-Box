@@ -1,4 +1,6 @@
-# Toy Box
+# Game Box
+
+Play: https://yasserbahaa98.github.io/game-box/
 
 Tiny 3D games for a very small child: simple to play, silly choices, nobody loses, lots of things go boom.
 One page with a grid of games, one app to install, no ads, no accounts. All art and sound is made in code.
@@ -45,7 +47,9 @@ public/               app icon, manifest, service worker (sw.js)
 * **Each game is its own page**, so only the open game uses memory, and games can't break each other while running.
 * **`shared/` is optional.** A game can have its own look, controls and libraries. The only thing every page gets is
   `shared/page.js`: the home button and offline support.
-* **Updates:** pages are always fetched fresh when online, so the installed app doesn't get stuck on an old version.
+* **Updates:** pages are always fetched fresh when online, and the grid checks for a new version whenever someone comes back
+  to it, so the installed app updates by itself. **Don't rename the repo:** its name is in the web address, and apps installed
+  from an old address never update again.
   After the first visit to the grid every game also works offline.
 
 ## Built for a slow phone

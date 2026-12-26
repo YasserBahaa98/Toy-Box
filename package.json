@@ -1,9 +1,9 @@
 {
-  "name": "toy-box",
+  "name": "game-box",
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Toy Box - a grid of tiny 3D games for very small kids (Three.js + Vite)",
+  "description": "Game Box: funny 3D games for very small kids, in one installable app (three.js + Vite)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
