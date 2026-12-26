@@ -53,7 +53,7 @@ const each = (fn) => { for (const d of pet.mud) for (const s of d.spots) fn(d, s
 const left = () => { let n = 0; each((d, s) => { if (s.left > 0) n++; }); return n; };
 function drawMud() { for (const d of pet.mud) { d.spots.forEach((s, i) => { const f = s.kind === 'foam' ? 1.25 : s.kind === 'leaf' ? 0.85 : 1; O.position.set(s.x, s.y, s.z); O.scale.set(s.s * s.left * f, s.s * s.left * f * (s.kind === 'leaf' ? 0.5 : 1), s.s * s.left * f); if (s.left <= 0) O.scale.setScalar(0.0001); O.updateMatrix(); d.m.setMatrixAt(i, O.matrix); }); d.m.instanceMatrix.needsUpdate = true; } }
 /** Fresh dirt on a few clean places. */
-function splat(n, kind) { const free = []; each((d, s) => { if (s.left <= 0) free.push([d, s]); }); shuffle(free).slice(0, n).forEach(([d, s]) => dirty(d, s, kind)); }
+function splat(n, kind) { if (pet.age > 20) n = 0; const free = []; each((d, s) => { if (s.left <= 0) free.push([d, s]); }); shuffle(free).slice(0, n).forEach(([d, s]) => dirty(d, s, kind)); }
 function nextPet() {
   pet = makeAnimal(order[done % order.length], SIZE); pet.size = SIZE * rand(0.88, 1.1); pet.root.scale.setScalar(pet.size); pet.mud = [muddy(mudMeshes[0], pet.head, [0, 0, 0], [0.7, 0.66, 0.68]), muddy(mudMeshes[1], pet.body, [0, 0.66, 0], [0.54, 0.5, 0.48])];
   const mix = mixes(); if (mix.length === 1) each((d, s) => dirty(d, s, mix[0])); else each((d, s) => dirty(d, s, mix[(d === pet.mud[0] ? 0 : 1) ^ (Math.random() < 0.15 ? 1 : 0)])); drawMud(); pet.root.position.set(12, 0, 0); pet.come = pick(['hop', 'roll', 'drop']); props.add(pet.root); stage = 'enter'; st = tickle = angry = fed = 0; trickT = rand(4, 7); trick = null; pet.wet = 0;
@@ -70,15 +70,15 @@ function work(dt) { // the tool is at A
   } else if (tool === 'sponge') { if (Math.random() < dt * 22) bits.puff(A, pick([0xffffff, 0xd9f3ff, 0xffe3f4]), { n: 1, speed: 1, up: 1.8, size: 0.28, life: 1, grow: 0.5 }); if (Math.random() < dt * 5 && g.playing) sfx.pop(Math.floor(rand(10))); }
   else { if (Math.random() < dt * 40) bits.puff({ x: A.x, y: A.y, z: A.z + 2 }, 0xffffff, { n: 1, speed: 0.6, up: 0.4, size: 0.18, life: 0.35, vz: -9, grow: 1.5 }); if (g.t - (work.at || 0) > 0.12) { work.at = g.t; if (g.playing) noise({ d: 0.2, v: 0.06, f: 900, q: 0.8 }); } }
   if (birdOn && A.distanceTo(P.copy(bird.position).setZ(A.z)) < 1.7) { shoo(); return; } if (stage !== 'dirty' || trick === 'dive') return;
-  let good = false, bad = null;
+  let good = false, bad = null; const late = pet.age > 20; // after a while the dirt gives up: every tool works a bit
   for (const d of pet.mud) { d.parent.updateWorldMatrix(true, false); for (const s of d.spots) {
-    if (s.left <= 0) continue; P.set(s.x, s.y, s.z).applyMatrix4(d.parent.matrixWorld); if (Math.hypot(P.x - A.x, P.y - A.y) > (tool === 'dry' ? 1.3 : 1.1)) continue;
-    if (MESS[s.kind].need !== tool) { bad = [d, s]; continue; } good = true; s.left -= dt * 5; if (s.left > 0) continue; s.left = 0; const was = MESS[s.kind];
-    if (tool === 'sponge') { dirty(d, s, 'foam'); if (g.playing) sfx.squish(); } else if (tool === 'dry') { bits.burst(P, was.c, { n: 4, speed: 4, up: 9, size: 0.3, g: 9, vx: rand(-4, 4), vz: -5 }); if (g.playing) sfx.pop(rand(12)); } else { pet.wet = 1; bits.burst(P, was.c, { n: 4, speed: 3.5, up: 5, size: 0.28, vz: 2 }); if (g.playing) sfx.pop(rand(12)); }
+    if (s.left <= 0) continue; P.set(s.x, s.y, s.z).applyMatrix4(d.parent.matrixWorld); if (Math.hypot(P.x - A.x, P.y - A.y) > (tool === 'dry' ? 1.3 : 1.1) * (late ? 1.45 : 1)) continue;
+    const right = MESS[s.kind].need === tool; if (!right && !late) { bad = [d, s]; continue; } good = true; s.left -= dt * (right ? 5 + Math.min(5, (pet.age ?? 0) * 0.2) : 3); if (s.left > 0) continue; s.left = 0; const was = MESS[s.kind];
+    if (tool === 'sponge' && !late) { dirty(d, s, 'foam'); if (g.playing) sfx.squish(); } else if (tool === 'dry') { bits.burst(P, was.c, { n: 4, speed: 4, up: 9, size: 0.3, g: 9, vx: rand(-4, 4), vz: -5 }); if (g.playing) sfx.pop(rand(12)); } else { pet.wet = 1; bits.burst(P, was.c, { n: 4, speed: 3.5, up: 5, size: 0.28, vz: 2 }); if (g.playing) sfx.pop(rand(12)); }
   } }
   if (good) { tickle = 1; angry = Math.max(0, angry - dt * 0.5); if (Math.random() < dt * 0.9) { if (g.playing) sfx.giggle(); pet.cheer = 1; } }
   else if (bad) { // wrong tool: it only makes a mess
-    angry += dt; fed -= dt; if (fed < 0) { fed = 0.7; const [, s] = bad, m = s.kind; if (tool === 'dry' && m !== 'foam') splat(1, m); bits.burst(A, MESS[m].c, { n: 8, speed: 6, up: 7, size: 0.25, vz: 4 }); if (g.playing) { sfx.squish(); g.pop(`${TOOLS[MESS[m].need]} ❗`, P.set(3, 5, 0)); } } if (angry > 3) tumble('😖');
+    angry += dt; fed -= dt; if (fed < 0) { fed = 0.7; const [, s] = bad, m = s.kind; if (tool === 'dry' && m !== 'foam') splat(1, m); bits.burst(A, MESS[m].c, { n: 8, speed: 6, up: 7, size: 0.25, vz: 4 }); if (g.playing) { sfx.squish(); g.pop(`${TOOLS[MESS[m].need]} ❗`, P.set(3, 5, 0)); } } if (angry > 3) { angry = 0; if ((pet.falls = (pet.falls ?? 0) + 1) < 3) tumble('😖'); }
   }
 }
 /** Splosh! The guest falls over the side of the tub, into the dirt. */
@@ -89,6 +89,11 @@ g.update = (dt) => {
   st += dt; tapT = Math.max(0, tapT - dt); const r = pet.root, p = r.position, f = g.finger, S = pet.size; let on = false;
   if (g.playing && (f.on || tapT > 0)) { on = true; RAY.set(f.x, f.y, 0.5).unproject(g.camera).sub(g.camera.position); const k = (1.4 - g.camera.position.z) / RAY.z; A.set(damp(A.x, g.camera.position.x + RAY.x * k, 26, dt), damp(A.y, Math.max(0.4, g.camera.position.y + RAY.y * k), 26, dt), 1.4); }
   else if (g.state === 'title' && stage === 'dirty') { let best = null; each((d, s) => { if (s.left > 0 && !best) best = [d, s]; }); if (best) { on = true; if (tool !== MESS[best[1].kind].need) setTool(MESS[best[1].kind].need, true); P.set(best[1].x, best[1].y, best[1].z).applyMatrix4(best[0].parent.matrixWorld); A.set(damp(A.x, P.x, 9, dt), damp(A.y, P.y, 9, dt), 1.4); } }
+  if (g.playing && stage === 'dirty' && g.idle < 5) { pet.age = (pet.age ?? 0) + dt; if (pet.age > 35) each((d, s) => { s.left = Math.max(0, s.left - dt * 0.07); }); } // nobody has to sit in the tub for ever
+  if (g.playing && on && stage === 'dirty' && !birdOn) { // small fingers miss: the tool leans over to the nearest dirt it can clean
+    let best = pet.age > 20 ? 99 : 3.2, bx_ = 0, by_ = 0; each((d, s) => { if (s.left <= 0 || (MESS[s.kind].need !== tool && pet.age < 20)) return; P.set(s.x, s.y, s.z).applyMatrix4(d.parent.matrixWorld); const q = Math.hypot(P.x - A.x, P.y - A.y); if (q < best) { best = q; bx_ = P.x; by_ = P.y; } });
+    if (best > 0.9 && best < 99) { A.x = damp(A.x, bx_, 14, dt); A.y = damp(A.y, by_, 14, dt); }
+  }
   act = on; if (on) work(dt); sponge.visible = on && tool === 'sponge'; dryer.visible = on && tool === 'dry'; sponge.position.set(A.x, A.y, A.z + 0.7); sponge.rotation.z = Math.sin(g.t * 22) * 0.25; dryer.position.set(A.x + 0.3, A.y - 0.2, A.z + 2.6); dryer.rotation.set(0.1, 0.25, Math.sin(g.t * 30) * 0.04);
 
   if (stage === 'enter') { // hop, roll, or fall from the sky
@@ -116,7 +121,7 @@ g.update = (dt) => {
   }
 
   // ------------------------------------------------ a rude bird with a lump of mud: hit it with any tool
-  if (g.playing && stage === 'dirty' && g.idle < 5 && !birdOn && !(bird.away > 0)) { birdT -= dt; if (birdT < 0) { birdOn = 0.001; birdT = rand(12, 19); bird.visible = true; bird.side = pick([-1, 1]); bird.away = 0; [900, 1300, 900].forEach((q, i) => tone({ f: q, f2: q * 0.7, type: 'square', t: i * 0.12, d: 0.08, v: 0.05 })); g.pop('🐦', P.set(bird.side * 7, 7, 1)); } }
+  if (g.playing && stage === 'dirty' && g.idle < 5 && !birdOn && !(pet.age > 20) && !(bird.away > 0)) { birdT -= dt; if (birdT < 0) { birdOn = 0.001; birdT = rand(12, 19); bird.visible = true; bird.side = pick([-1, 1]); bird.away = 0; [900, 1300, 900].forEach((q, i) => tone({ f: q, f2: q * 0.7, type: 'square', t: i * 0.12, d: 0.08, v: 0.05 })); g.pop('🐦', P.set(bird.side * 7, 7, 1)); } }
   if (birdOn) { birdOn += dt; const k = birdOn / 4.2; bird.position.set(bird.side * (9 - Math.min(1, k) * 9), 6.6 + Math.sin(g.t * 5) * 0.35, 1); bird.rotation.set(0, -bird.side * 1.2 * (1 - k * 0.8), Math.sin(g.t * 24) * 0.12); bird.scale.setScalar(1.15); if (k >= 1) { birdOn = 0; bird.away = 1; if (stage === 'dirty') { splat(5, 'mud'); bits.burst({ x: 0, y: 5, z: 1 }, MESS.mud.c, { n: 26, speed: 6, up: 5, size: 0.4 }); sfx.squish(); g.oops('💩', P.set(0, 5.5, 0), 0.4); } } }
   else if (bird.away > 0) { bird.away -= dt; bird.position.y += dt * 12; bird.position.x += bird.side * dt * 14; bird.rotation.z += dt * 9; if (bird.away <= 0) bird.visible = false; }
 

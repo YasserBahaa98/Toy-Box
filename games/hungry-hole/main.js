@@ -130,7 +130,7 @@ function smash(t) { // broken into bites: little things that fit
 }
 
 // ---------------------------------------------------------------- a round
-let foe, sick, eventT, things, theme, stage, r, showR, eaten, food, need, turbo, magnet, big, shots, twin, wind, triple, reload, wobble, tease, gone, ending, burps, blink, stageT, bite;
+let slow, foe, sick, eventT, things, theme, stage, r, showR, eaten, food, need, turbo, magnet, big, shots, twin, wind, triple, reload, wobble, tease, gone, ending, burps, blink, stageT, bite;
 const pos = new THREE.Vector3(), vel = new THREE.Vector3(), aim = new THREE.Vector3(), ray = new THREE.Vector3();
 const free = (x, z, size) => things.every((t) => (t.o.position.x - x) ** 2 + (t.o.position.z - z) ** 2 > (t.size + size + 0.3) ** 2);
 const onRoad = (x, z, size) => BX.some((q) => Math.abs(x - q) < 3 + size) || BZ.some((q) => Math.abs(z - q) < 3 + size);
@@ -158,12 +158,18 @@ g.reset = () => {
   if (theme.bus) { const t = add('bus', 0, 0); t.state = 'drive'; t.lane = 1; t.at = 28; }
   need = RADII.slice(0, 5).map((_, s) => things.filter((t) => t.tier <= s).reduce((a, t) => a + t.val, 0) * [0.4, 0.36, 0.34, 0.36, 0.42][s]);
   gifts.forEach((p, i) => { p.wait = 0; p.o.visible = true; placeGift(p, i); });
-  stage = 0; r = showR = RADII[0]; eaten = food = turbo = magnet = wobble = tease = burps = stageT = bite = 0; ending = 0; blink = 2; shots = []; twin = wind = triple = false; reload = sick = 0; eventT = rand(14, 20); foe = { wait: 12, x: 0, z: 0, size: 0, big: true, ate: 0, to: null, daze: 0 }; rival.visible = false; g.button('spit', '💨', false);
+  slow = stage = 0; r = showR = RADII[0]; eaten = food = turbo = magnet = wobble = tease = burps = stageT = bite = 0; ending = 0; blink = 2; shots = []; twin = wind = triple = false; reload = sick = 0; eventT = rand(14, 20); foe = { wait: 12, x: 0, z: 0, size: 0, big: true, ate: 0, to: null, daze: 0 }; rival.visible = false; g.button('spit', '💨', false);
   g.count('😋', 0); g.progress(0, '🕳️'); cam(0, true);
 };
 function placeGift(p) { for (let k = 0; k < 60; k++) { const x = rand(-W * 0.8, W * 0.8), z = rand(-W * 0.8, W * 0.8); if (Math.hypot(x, z) > 13 && Math.hypot(x - pos.x, z - pos.z) > 14 && free(x, z, 1)) { p.o.position.set(x, 0.3, z); return; } } p.o.position.set(-20, 0.3, 14); }
 function cam(dt, snap) { const d = 13 + showR * 5.2; g.look(pos.x * 0.94, d * 0.9, pos.z + d * 0.72, pos.x * 0.94, 0, pos.z - showR * 0.3, 5, dt, snap); }
 
+/** Taking long? Then the tummy fills up by itself, slowly, and the last big thing comes sliding over. */
+function help(dt) {
+  if (g.idle > 5 || (slow += dt) < 15) return;
+  if (stage < 5) food += ((need[stage] - (need[stage - 1] ?? 0)) * dt) / 18;
+  else if (big.state === 'still') { const p = big.o.position, dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz) || 1; p.x += (dx / d) * 6 * dt; p.z += (dz / d) * 6 * dt; big.d.position.set(p.x, big.d.position.y, p.z); p.y = Math.abs(Math.sin(g.t * 9)) * 0.5; }
+}
 const fits = (t) => t.size < r * 0.97 && (t !== big || stage === 5);
 function swallow(t, into = pos) {
   if (t.kind === 'bomb') { if (into === pos && sick <= 0) poison(t); return; }
@@ -174,7 +180,7 @@ function swallow(t, into = pos) {
   else if (t.size > 2.5) { g.shake(0.5); sfx.crash(1.3); g.pop(pick(['😋', 'YUM!', 'GULP!', '🤯']), pos); }
   if (t === big) { ending = 0.001; g.shake(1); g.slowmo(0.35, 0.9); g.pop('😱', pos); return; }
   while (stage < 5 && food >= need[stage]) {
-    stage++; r = RADII[stage]; stageT = 1; sfx.grow(); g.slowmo(0.45, 0.5); g.shake(0.4); if (stage < 5) burp(0.8);
+    stage++; slow = 0; r = RADII[stage]; stageT = 1; sfx.grow(); g.slowmo(0.45, 0.5); g.shake(0.4); if (stage < 5) burp(0.8);
     g.pop(['', 'BIG!', 'BIGGER!', 'HUGE!', 'MEGA!', '👑 GIANT! 👑'][stage], pos);
     if (g.playing && stage < 5) { const three = shuffle(Object.keys(PICKS).filter((k) => !(k === 'twin' && twin) && !(k === 'wind' && wind) && !(k === 'triple' && triple))).slice(0, 3); g.later(0.7, () => g.choose(three.map((k) => ({ icon: PICKS[k] })), (i) => power(three[i]), { low: true })); }
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; bits.puff({ x: pos.x + Math.cos(a) * r, y: 0.3, z: pos.z + Math.sin(a) * r }, 0xfff1c9, { n: 1, speed: 3, up: 3, size: 0.3 + r * 0.12 }); }
@@ -191,7 +197,7 @@ function rivalMove(dt) {
   if (f.daze > 0) v = 0; else if (!f.big) { v = 5 + r * 1.2; vx = -dx / d + Math.sin(g.t * 2) * 0.7; vz = -dz / d + Math.cos(g.t * 2.6) * 0.7; } else if (sick <= 0 && g.idle < 4 && d < 26 + r * 4) { v = 4.6 + r * 1.25; vx = dx / d; vz = dz / d; } else { v = 4; vx = Math.sin(g.t * 0.6); vz = Math.cos(g.t * 0.8); }
   f.x = clamp(f.x + vx * v * dt, -W, W); f.z = clamp(f.z + vz * v * dt, -W, W);
   if (f.big && f.ate < 22) for (const t of things) if ((t.state === 'still' || t.state === 'walk') && t.tier < 1 && t.kind !== 'bomb' && Math.hypot(t.o.position.x - f.x, t.o.position.z - f.z) < f.size * 0.8) { f.ate++; t.state = 'fall'; t.into = f; t.vy = 1; t.d.visible = false; break; }
-  if (f.big && f.daze <= 0 && d < (f.size + r) * 0.75 && sick <= 0) { f.daze = 1.4; const k = 7 + r; vel.set((dx / d) * k * 3, 0, (dz / d) * k * 3); sick = 1.1; wobble = 1; sfx.crash(1); g.oops('😈🦷', pos, 0.9); spill(7); g.later(0.5, () => sfx.giggle()); }
+  if (f.big && f.daze <= 0 && d < (f.size + r) * 0.75 && sick <= 0) { f.daze = 4; const k = 7 + r; vel.set((dx / d) * k * 3, 0, (dz / d) * k * 3); sick = 1.1; wobble = 1; sfx.crash(1); g.oops('😈🦷', pos, 0.9); spill(7); g.later(0.5, () => sfx.giggle()); }
   else if (!f.big && d < r * 0.95) { f.wait = rand(16, 24); rival.visible = false; burp(1); g.shake(0.6); g.pop('😋👑', pos); food += (need[stage] - (need[stage - 1] ?? 0)) * 0.3 || 0; f.ate = 0; eaten += 5; g.count('😋', eaten); bits.burst(pos, [0x9b5de5, 0xffffff, 0xffe14d], { n: 26, speed: 6 + r, up: 12, size: 0.3 + r * 0.08 }); if (Math.random() < 0.5) magnet = 6; else turbo = 5; }
   rival.position.set(f.x, 0.04 + (f.daze ? 0 : Math.abs(Math.sin(g.t * 8)) * 0.2), f.z); rival.rotation.y = f.daze ? g.t * 9 : Math.sin(g.t * 3) * 0.3; rival.scale.setScalar(Math.max(0.05, f.size));
 }
@@ -204,7 +210,7 @@ function chase(at, t, v, dt, size) { if (!t) return; const p = t.o.position, d =
 g.update = (dt) => {
   const own = g.playing, demo = g.state === 'title';
   // ------------------------------------------------ steering: to the finger, or to the nearest snack
-  let speed = (7.5 + r * 2.1) * (turbo > 0 ? 1.75 : 1) * (sick > 0 ? 0.45 : 1); sick = Math.max(0, sick - dt); if (g.playing && !ending) { rivalMove(dt); eventT -= g.idle < 5 ? dt : 0; if (eventT < 0) surprise(); } if (sick > 0 && Math.random() < dt * 12) bits.puff({ x: pos.x + rand(-r, r) * 0.6, y: 0.4, z: pos.z }, 0x9be05c, { n: 1, up: 4, size: 0.25 + r * 0.1 }); aim.set(0, 0, 0);
+  let speed = (7.5 + r * 2.1) * (turbo > 0 ? 1.75 : 1) * (sick > 0 ? 0.45 : 1); sick = Math.max(0, sick - dt); if (g.playing && !ending) { rivalMove(dt); help(dt); eventT -= g.idle < 5 ? dt : 0; if (eventT < 0) surprise(); } if (sick > 0 && Math.random() < dt * 12) bits.puff({ x: pos.x + rand(-r, r) * 0.6, y: 0.4, z: pos.z }, 0x9be05c, { n: 1, up: 4, size: 0.25 + r * 0.1 }); aim.set(0, 0, 0);
   if (g.finger.on) {
     ray.set(g.finger.x, g.finger.y, 0.5).unproject(g.camera).sub(g.camera.position); const k = -g.camera.position.y / ray.y;
     aim.set(g.camera.position.x + ray.x * k - pos.x, 0, g.camera.position.z + ray.z * k - pos.z); const d = aim.length(); aim.multiplyScalar(d < 0.2 ? 0 : (Math.min(1, d / 3) * speed) / d);
@@ -252,6 +258,9 @@ g.update = (dt) => {
     } else if (d < r * 0.6 + t.size * 0.9 && own) { // too big for now: it wobbles and laughs at you
       o.rotation.z = Math.sin(g.t * 26) * 0.07; if (tease < 0) { tease = 2.4; sfx.boing(); g.pop(pick(['😝', '🤭', 'Too big!', '😜']), p); }
     } else if (t.state === 'still' && o.rotation.z) o.rotation.z = 0;
+    if (t.tier > 1 && t.state === 'still') { // a house between the hole and the camera ducks, so you can always see
+      const front = p.z - pos.z, hide = !fits(t) && front > 0 && front < 9.4 + showR * 3.8 + t.size + 2 && Math.abs(p.x - pos.x) < t.size + r + 2; const y = damp(o.scale.y, hide ? 0.1 : 1, 6, dt); if (y !== o.scale.y) o.scale.y = Math.abs(y - 1) < 0.002 ? 1 : y;
+    }
     if (t.shook > 0) { t.shook -= dt; o.rotation.z = Math.sin(g.t * 40) * t.shook * 0.2; }
   }
   for (const s of gifts) {
