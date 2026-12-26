@@ -13,6 +13,7 @@ import { makeTrain } from './train.js';
 import { makeCab } from './cab.js';
 import { makePassengers } from './passengers.js';
 import { makeFx } from './fx.js';
+import { makeAnimals } from './animals.js';
 import { MAX, createScore, starsFor, loadBest, saveBest } from './scoring.js';
 import { installBend, bend, noCull } from './bend.js';
 
@@ -36,7 +37,7 @@ const cab = makeCab(train.root, {
   horn: (short) => (short ? sfx.hornShort() : sfx.horn()),
 });
 const pax = makePassengers(scene, train.seats, train.doors);
-const fx = makeFx(scene);
+const fx = makeFx(scene), animals = makeAnimals(scene);
 noCull(train.root);
 // the headlight is a real light, so it can't be bent by the shader: it lives in the scene and is moved every frame
 scene.add(train.spot, train.spot.target);
@@ -70,7 +71,7 @@ const G = {
   comfort: 0.85, nextStation: 0, done: 0, leaveCapUntil: -1,
   zone: null, tunnel: null, afterTunnel: null, hinted: {}, station: null,
   firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false,
-  idle: 0, auto: false, // nobody touched anything for a while: the driver takes over
+  idle: 0, tip: 0, tipSide: 1, // tip: seconds left of the train hopping off the rails
 };
 let score = createScore();
 const timers = [];
@@ -87,12 +88,12 @@ function reset() {
   Object.assign(G, {
     dist: START_DIST, v: 0, go: false, slow: false, capHit: false, emergency: false, head: false, cabinOn: false, comfort: 0.85,
     nextStation: 0, done: 0, leaveCapUntil: -1, zone: newZone(zoneIndexAt(START_DIST)), tunnel: null, afterTunnel: null,
-    hinted: {}, station: null, firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false, idle: 0, auto: false,
+    hinted: {}, station: null, firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false, idle: 0, tip: 0,
   });
   timers.length = 0;
-  pax.reset();
+  pax.reset(); animals.reset();
   cab.reset(false, false);
-  UI.setScore(0); UI.setStops(0, 0); UI.setComfort(G.comfort); UI.setLights(false, false); UI.hintLights(false, false);
+  UI.setScore(0); UI.setStops(0, 0); UI.setComfort(G.comfort); UI.setLights(false, false); UI.hintLights(false, false); UI.hintHorn(false);
   UI.setSeats(0); UI.showSeatBox(false); UI.setCamStrip(false, 'cab'); UI.setGoMode('go'); UI.setSlowMode('slow'); UI.pulseGo(false);
   UI.setLimit(ZONES[G.zone.k].limit, false);
 }
@@ -128,22 +129,24 @@ function currentCap() {
 const ACCEL = 5, BRAKE = 8;
 function horn(short = false) { cab.act('horn', short); }
 
-const takeOver = () => { G.idle = 0; if (G.auto) { G.auto = G.go = G.slow = false; } };
 addEventListener('pointerdown', () => { G.idle = 0; }, true); addEventListener('keydown', () => { G.idle = 0; });
 
 const handlers = {
   goDown() {
     if (G.state !== 'playing') return;
-    takeOver();
     if (!G.firstGo) { G.firstGo = true; UI.hideBanner(); horn(true); }
     UI.pulseGo(false);
     G.go = true; G.capHit = false; G.emergency = false; sfx.lever(true);
   },
   goUp() { if (G.go) sfx.lever(false); G.go = false; },
-  slowDown() { if (G.state !== 'playing') return; takeOver(); G.slow = true; sfx.lever(true); },
+  slowDown() { if (G.state !== 'playing') return; G.slow = true; sfx.lever(true); },
   slowUp() {
     if (G.slow) { sfx.lever(false); if (G.v > 0.5) sfx.brakeRelease(); }
     G.slow = false;
+  },
+  horn() {
+    if (G.state !== 'playing' && G.state !== 'station') return; horn(); if (G.state !== 'playing') return;
+    if (animals.toot(G.dist)) { UI.hintHorn(false); G.comfort = Math.min(1, G.comfort + 0.06); later(0.35, () => { sfx.pop(); UI.banner('Run, run, run!', '💨', 'good', 1800); }); }
   },
   head() { G.head = !G.head; sfx.tap(); UI.setLights(G.head, G.cabinOn); cab.act('head', G.head); },
   cabinLights() { G.cabinOn = !G.cabinOn; sfx.tap(); UI.setLights(G.head, G.cabinOn); cab.act('seats', G.cabinOn); G.pipUntil = G.t + 6; },
@@ -157,7 +160,7 @@ const handlers = {
   view(v) { if (G.state === 'station') { G.station.chose = true; setView(v === 'cab' ? mainView : v); UI.setCamStrip(true, v); sfx.whoosh(); } },
   leave() { if (G.state === 'station' && G.station.all) leaveStation(); },
   play() { start(); },
-  again() { UI.hideResults(); start(true); },
+  again() { write('night-line.again', 1); location.reload(); }, // a new railway
 };
 UI.bind(handlers);
 UI.buildPips();
@@ -298,6 +301,7 @@ function updateCamera(dt, t) {
   viewShift += ((view === 'cab' || view === 'chase' ? driveShift : 0.05) - viewShift) * Math.min(1, dt * 3);
   viewShiftX += ((G.state === 'menu' ? 0.12 : 0) - viewShiftX) * Math.min(1, dt * 3); // menu: train sits right of the title card
   camera.setViewOffset(innerWidth, innerHeight, viewShiftX * innerWidth, viewShift * innerHeight, innerWidth, innerHeight);
+  if (G.tip > 0) camera.rotateZ(train.root.rotation.z * (view === 'cab' ? 1.3 : 0.3));
   if (view === 'cab' && blend >= 1) camera.rotateZ(Math.sin(t * 1.3) * 0.006 * clamp(G.v / 36, 0, 1));
   if (Math.abs(camera.fov - camFov) > 0.01) { camera.fov = camFov; camera.updateProjectionMatrix(); }
 }
@@ -316,7 +320,12 @@ function driveUpdate(dt) {
     UI.setStops(nsIdx, G.done);
   }
 
-  if (G.auto) autopilot(dS, inApproach);
+  // animals on the line, and what happens to trains that go too fast
+  const news = animals.update(dt, G.t, G.dist, G.v);
+  if (news === 'see') { UI.hintHorn(true); sfx.scare(); UI.banner('Blow the horn!', '📯', 'warn', 3000); }
+  else if (news === 'bump') { UI.hintHorn(false); G.comfort = Math.max(0, G.comfort - 0.3); G.tip = Math.max(G.tip, 0.9); G.tipSide = -G.tipSide; G.v *= 0.4; sfx.bonk(); sfx.brakeRelease(); UI.banner(['BONK!', 'OOPS!', 'BUMP!'][Math.floor(Math.random() * 3)], '🙃', 'bad', 2000); }
+  if (G.overT > 3.2 && !G.emergency && G.tip <= 0) { G.overT = 0; G.tip = 2.6; G.tipSide = Math.random() < 0.5 ? -1 : 1; G.emergency = true; G.comfort = Math.max(0, G.comfort - 0.35); sfx.bonk(); sfx.scare(); UI.banner('Too fast! Whoa!', '😵', 'bad', 2600); }
+  if (G.tip > 0) { G.tip -= dt; if (Math.random() < dt * 30) { const w = train.wheelWorld(tmpV); fx.spark(w.x + (Math.random() - 0.5) * 3, 0.4, w.z + (Math.random() - 0.5) * 6, -6); } if (G.tip <= 0) { G.tip = 0; sfx.brakeRelease(); } }
 
   // emergency brake if the player sails past the platform
   if (inApproach && G.dist > S + 18 && G.v > 0) G.emergency = true;
@@ -327,7 +336,7 @@ function driveUpdate(dt) {
   else if (G.v > capV) G.v = Math.max(capV, G.v - 6.5 * dt); // auto-slow for slow zones / stations
   else if (G.go) {
     G.v = Math.min(capV, G.v + ACCEL * dt);
-    if (G.v >= capV && !G.capHit && !G.auto) {
+    if (G.v >= capV && !G.capHit) {
       G.capHit = true; sfx.bonk();
       UI.banner(cap === 1 ? 'Slow zone!' : 'Top speed!', cap === 1 ? '🐢' : '🚀', 'warn', 1500);
     }
@@ -378,7 +387,6 @@ function driveUpdate(dt) {
     }
   }
   const nearTunnel = TUNNELS.some(([a]) => G.dist > a - 170 && G.dist < a + 4);
-  if (G.auto && nearTunnel !== G.head && ti < 0) { handlers.head(); if (G.cabinOn !== G.head) handlers.cabinLights(); }
   if (ti >= 0) {
     if (!G.tunnel) {
       G.tunnel = { i: ti, dark: 0, head: 0, cab: 0 }; horn(true);
@@ -394,7 +402,7 @@ function driveUpdate(dt) {
   }
   if (G.afterTunnel) {
     const a = G.afterTunnel; a.t += dt;
-    if (a.t > 1.6 && !a.said) { a.said = true; if (!nearTunnel && !G.auto && (bothOn || G.head || G.cabinOn)) UI.banner('Sunny! Lights off', '☀️', '', 2800); }
+    if (a.t > 1.6 && !a.said) { a.said = true; if (!nearTunnel && (bothOn || G.head || G.cabinOn)) UI.banner('Sunny! Lights off', '☀️', '', 2800); }
     if (a.t > 6 && !a.paid) { a.paid = true; if (!G.head && !G.cabinOn) award('lights', 20, '+20 ☀️'); G.afterTunnel = null; }
   }
   const inDark = ti >= 0;
@@ -433,12 +441,6 @@ function driveUpdate(dt) {
   if (G.state === 'finish' && G.v === 0) { G.finishT += dt; if (G.finishT > 1.6) finishRun(); }
 }
 
-// Drives like a careful grown-up: keeps to the limit and stops at the green mark.
-function autopilot(dS, inApproach) {
-  const lim = Math.min(STEPS[currentCap()], ZONES[zoneIndexAt(G.dist + G.v)].limit) * KMH, stopIn = (G.v * G.v) / (2 * BRAKE);
-  if (inApproach && stopIn >= dS - 0.6) { G.go = false; G.slow = G.v > 0; } else { G.slow = G.v > lim + 1; G.go = G.v < lim * 0.97; }
-}
-
 const tmpV = new THREE.Vector3();
 let quiet = false; // tests: move time on without drawing
 let puffAcc = 0, idleAcc = 0;
@@ -446,8 +448,8 @@ let puffAcc = 0, idleAcc = 0;
 function frame(now) {
   const dt = clamp((now - (frame.last || now)) / 1000, 0, 0.05); frame.last = Math.max(now, frame.last || 0);
   G.t += dt;
-  if (G.go && !G.auto || G.slow && !G.auto) G.idle = 0; else G.idle += dt;
-  if (G.state === 'playing' && G.idle > 6 && !G.auto) { G.auto = true; UI.pulseGo(true); if (!G.firstGo) { G.firstGo = true; UI.hideBanner(); horn(true); } }
+  if (G.go || G.slow) G.idle = 0; else G.idle += dt;
+  if (G.state === 'playing' && G.idle > 6 && G.v < 0.5) UI.pulseGo(true); // nothing drives by itself: show what to press
   const t = G.t;
 
   for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const f = timers.splice(i, 1)[0].fn; f(); } }
@@ -459,10 +461,10 @@ function frame(now) {
     if (!st.all && ((pax.allAboard(st.k) && !pax.boardingActive()) || st.t > 24)) {
       if (pax.allAboard(st.k)) allAboard(); else if (st.t > 24) { st.all = true; UI.setGoMode('leave'); }
     }
-    if (st.all) { st.wait = (st.wait || 0) + dt; if (st.wait > 4.5 && G.idle > 4.5) leaveStation(); }
   }
 
-  train.root.position.z = -G.dist;
+  const tip = G.tip > 0 ? Math.sin(Math.min(1, G.tip / 0.9) * Math.PI * 0.5) * (0.16 + Math.sin(G.tip * 17) * 0.09) * G.tipSide : 0;
+  train.root.position.z = -G.dist; train.root.rotation.z = tip; train.root.position.y = Math.abs(tip) * 2.2;
   train.root.updateMatrixWorld(true);
   train.update(dt, G.v, G.head ? 1 : 0, G.cabinOn ? 1 : 0);
   cab.update(dt, {
@@ -530,12 +532,14 @@ renderer.setAnimationLoop((now) => {
   picture.stats?.begin(); frame(now); picture.stats?.end();
 });
 
+if (read('night-line.again', 0)) { write('night-line.again', 0); start(); }
+
 document.addEventListener('visibilitychange', () => { if (document.hidden) Audio.suspend(); else Audio.resume(); });
 ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => Audio.resume(), { passive: true }));
 
 // debug / testing hooks
 window.__nl = {
-  G, world, train, cab, sfx, pax, camera, renderer, get score() { return score; }, handlers, setView,
+  G, world, animals, train, cab, sfx, pax, camera, renderer, get score() { return score; }, handlers, setView,
   teleport(d) { G.dist = d; G.zone = newZone(zoneIndexAt(d)); },
   // step the sim manually (used for testing when rAF is throttled, e.g. hidden tab)
   advance(sec, dt = 1 / 60) {

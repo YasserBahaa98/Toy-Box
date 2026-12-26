@@ -10,6 +10,7 @@ import { Particles } from '../world/particles.js';
 import { Dino, DINO_TYPES } from '../actors/dino.js';
 import { FRUITS, makeFruit } from '../actors/fruit.js';
 import { Bugs } from '../actors/bugs.js';
+import { Grump } from '../actors/grump.js';
 import { CREST_COLORS } from '../actors/lucky.js';
 import { Sound } from '../audio/sound.js';
 import { Fx } from '../ui/fx.js';
@@ -32,7 +33,6 @@ const SPAWN = { x: 0, y: 9, z: -30, yaw: 0 };
 const WATCH_LINGER = 0.4; // a beat after the reaction before flying on
 const WATCH_MAX = 4.5; // never longer than this: it's more fun to fly
 const REACH = 34; // however high he flies, a dinosaur below him is in reach
-const IDLE = 6; // nobody touched a button for this long: Lucky plays by himself
 const BABY_COUNT = 4; // lost babies per rescue: two sleepy (in his feet), two playful (on his back)
 // babies are about Lucky's size (the long-neck is long, so a bit smaller)
 const BABY_SIZE = { rex: 0.23, trike: 0.24, longneck: 0.18 };
@@ -80,6 +80,7 @@ export class Game {
     scene.add(this.player.root);
     this.cam = new FollowCam(this.camera, this.world);
     this.bugs = new Bugs(scene, this.world);
+    this.grump = new Grump(scene, this.world);
     this.arrow = this.buildArrow();
 
     this.save = loadSave();
@@ -106,7 +107,6 @@ export class Game {
     this.catchTarget = null;
     this.rainAt = Infinity;
     this.watchId = 0;
-    this.auto = { left: false, right: false, fly: false, down: false };
 
     this.player.reset(0, 10, -10, 0);
     window.addEventListener('resize', () => this.resize());
@@ -177,7 +177,7 @@ export class Game {
     input.idle = touched ? 0 : input.idle + dt;
     // watching a happy dinosaur is nice, but whoever wants to fly on may
     if (p.hold && (this.watchT += dt) > 1 && ['left', 'right', 'fly', 'down'].some((k) => input.taps.has(k))) this.endWatching?.();
-    const held = input.idle > IDLE && this.state === 'playing' ? this.playAlone() : input.held;
+    const held = input.held;
     for (const k in this.cool) this.cool[k] -= dt;
 
     // what can Lucky feed right now?
@@ -238,6 +238,7 @@ export class Game {
     p.model.beakBug.visible = this.hasBug;
 
     this.updateSilly(dt);
+    this.updateGrump(dt, t);
     this.updateWander(dt);
     this.keepApart(dt);
     this.updateSleepers(dt);
@@ -289,7 +290,6 @@ export class Game {
   pickSpots(count, level) {
     const unlockOf = (s) => islandAt(s[0], s[1])?.unlock ?? 1;
     const open = DINO_SPOTS.filter((s) => unlockOf(s) <= level);
-    if (level === 1) return open.slice(0, count);
     const fresh = shuffle(open.filter((s) => unlockOf(s) === level));
     const others = shuffle(open.filter((s) => unlockOf(s) !== level && !this.lastSpots.includes(s)));
     const used = shuffle(open.filter((s) => this.lastSpots.includes(s)));
@@ -526,6 +526,7 @@ export class Game {
       }
       // the camera stays on the dinosaur until its happy reaction is done
       await d.act(() => d.react());
+      if (chance(0.35)) await d.act(() => this.tipOver(d));
       d.busy = false;
       A.wait(WATCH_LINGER).then(() => endWatch?.());
     }
@@ -550,6 +551,17 @@ export class Game {
     if (this.state === 'playing' && this.dinos.length && this.dinos.every((x) => x.full)) this.levelComplete();
   }
 
+  /** Too much, too fast: plop, over it goes. */
+  async tipOver(d) {
+    const A = this.anim, o = d.a, side = chance(0.5) ? 1 : -1;
+    this.sound.huh();
+    await A.play(0.4, (e) => (o.lean = side * 1.35 * e), ease.inQuad);
+    this.sound.boing(); this.fx.emote(d.headTop, pick(['🙃', '😵', '😂'])); this.particles.puff(d.root.position, { count: 10, color: 0xf0e2c0, speed: 4, size: 0.4 });
+    await A.play(0.8, (_, k) => (o.lean = side * (1.35 + Math.sin(k * 22) * 0.1 * (1 - k))));
+    await A.play(0.5, (e) => (o.lean = side * 1.35 * (1 - e)), ease.outBack);
+    o.lean = 0;
+  }
+
   async wakeDino(d) {
     d.busy = true;
     d.sleepy = false;
@@ -565,29 +577,6 @@ export class Game {
   hintsDone() {
     this.save.hinted = true;
     storeSave(this.save);
-  }
-
-  /** Nobody is touching the screen: fly to whoever needs something and look after them. */
-  playAlone() {
-    const h = this.auto, p = this.player, r = this.rescue;
-    h.left = h.right = h.fly = h.down = false;
-    if (p.hold) return h;
-    let to = null, best = Infinity;
-    const see = (q) => { const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d < best) { best = d; to = q; } };
-    if (r && (r.state === 'carried' || r.state === 'grabbing')) see(r.parent.root.position);
-    else for (const d of this.dinos) {
-      if (d.full || d.busy) continue;
-      if (d.parentOf) { if (r?.state === 'lost') see(r.spot); continue; }
-      if (d.wants === 'bug' && !this.hasBug && !d.sleepy) { for (const b of this.bugs.list) if (b.state === 'alive') see(b.g.position); } else see(d.root.position);
-    }
-    if (!to) return h;
-    const off = ((Math.atan2(to.x - p.pos.x, to.z - p.pos.z) - p.yaw + Math.PI * 5) % (Math.PI * 2)) - Math.PI;
-    if (best > 7 || Math.abs(off) < 1.2) { h.left = off > 0.1; h.right = off < -0.1; } // too close to turn: fly on and come round again
-    const y = to.y > 5 ? to.y : to.y + 5;
-    h.fly = p.pos.y < y - 0.6; h.down = p.pos.y > y + 0.6;
-    if (this.feedTarget) this.input.taps.add('feed');
-    if (this.catchTarget || this.babiesInReach()) this.input.taps.add('catch');
-    return h;
   }
 
   /** Dinosaurs make room for each other instead of standing inside one another. */
@@ -1036,6 +1025,28 @@ export class Game {
       }
       d.wasNear = near;
     }
+  }
+
+  /** The grumpy pterosaur: he bumps Lucky (who drops what he has), unless a stunt fools him. */
+  updateGrump(dt, t) {
+    const g = this.grump, p = this.player, calm = !!p.hold || this.state !== 'playing';
+    if (g.state === 'away') {
+      if (calm || this.input.idle > 5 || (g.wait -= dt) > 0) return;
+      g.come(p); this.sound.rawr('trike'); this.fx.emote(g.head, '😈');
+    }
+    if (this.state !== 'playing') g.leave();
+    const news = g.update(dt, t, p, calm);
+    this.hud.stuntHint(news === 'near');
+    if (news === 'near' && !g.warned) { g.warned = true; this.sound.huh(); this.fx.emote(p.model.head, '❗'); }
+    if (news === 'hit') {
+      this.sound.boing(); this.fx.emote(p.model.head, pick(['😵', '💫', '🙃'])); this.particles.puff(p.pos, { count: 18, color: [0xffffff, 0xffd23f, 0x9d82e6], speed: 6, size: 0.35 });
+      p.knockback(v2.copy(p.pos).sub(g.pos)); p.tumble = 1.3;
+      if (this.hasBug) { this.hasBug = false; this.particles.puff(p.pos, { count: 5, color: 0xd4ff4a, speed: 4, size: 0.2, gravity: 8 }); }
+      const lost = Math.min(3, this.save.snacks); if (lost) { this.save.snacks -= lost; this.hud.setSnacks(this.save.snacks); storeSave(this.save); }
+      for (const b of this.babies) if (b.carried) this.sound.whimper();
+    } else if (news === 'missed') { this.sound.happy(); this.fx.emote(g.head, '💫'); this.fastooka(true); p.happy(true); }
+    else if (news === 'splash') { this.sound.pop(0.6); this.particles.puff(g.pos, { count: 16, color: [0xffffff, 0x8fd8ff], speed: 6, size: 0.4, gravity: 8 }); }
+    if (g.state === 'away') g.warned = false;
   }
 
   async sillySneeze(d) {

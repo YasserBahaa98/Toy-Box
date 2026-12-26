@@ -58,7 +58,7 @@ function stopTexture() {
 }
 
 export function makeWorld(scene) {
-  const R = rng(20241);
+  const R = rng(Math.floor(Math.random() * 1e9));
   const world = { stations: [] };
 
   // ---- lights (just hemisphere; the headlight lives on the train) ----------------------------

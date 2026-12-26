@@ -122,6 +122,8 @@ button {
 /* stunt sits above the turn arrows */
 .ctl-stunt { position: absolute; left: calc(var(--btn) * 0.6 + var(--gap) * 0.5); top: 0; width: calc(var(--btn) * 0.8); height: calc(var(--btn) * 0.8); background: rgba(155, 93, 229, 0.72); }
 .ctl-stunt.cooling { opacity: 0.45; }
+.ctl-stunt.now { background: #ff9f1c; animation: stunt-now 0.4s ease-in-out infinite; }
+@keyframes stunt-now { 50% { transform: scale(1.35) rotate(12deg); } }
 
 /* Feed and Catch pop in beside Up and Down */
 .ctl-feed, .ctl-catch { position: absolute; right: calc(var(--btn-big) + var(--gap)); }

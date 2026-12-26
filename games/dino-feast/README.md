@@ -21,6 +21,9 @@ things: one fruit a few times, fruit in a set order (coloured dots), or a bug (c
 keeps it in his beak). Some are asleep until Lucky flies by, some wander, and from level 3 a grown-up leads
 a little herd. On even levels four lost babies need carrying home to their parent (follow the arrow): two in Lucky's feet, two on his back.
 
+Every now and then a grumpy pterosaur comes for Lucky. When the stunt button glows orange, do a stunt: he gets dizzy and falls
+down. Otherwise he bumps Lucky, who tumbles and loses a few snacks (and the bug in his beak). Lucky never plays by himself.
+
 Islands open up as the levels go by, including a snowy island. Every game is a little different: dinosaurs
 stand in new places, come in different colours and sizes, the small far islands change kind, and the hills,
 trees and weather are shuffled. Look for six hidden eggs (one is way up in

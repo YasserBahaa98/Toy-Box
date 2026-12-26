@@ -9,3 +9,5 @@ export const shuffle = (list) => {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 };
+/** Deals from a shuffled pile, again and again: everything comes by, never the same one twice in a row. */
+export const dealer = (list) => { let pile = [], last; return () => { if (!pile.length) { pile = shuffle(list); if (pile.length > 1 && pile.at(-1) === last) pile.unshift(pile.pop()); } return (last = pile.pop()); }; };

@@ -15,6 +15,10 @@ export const sfx = {
   splash() { noise({ d: 0.5, v: 0.25, f: 1800, f2: 500, q: 0.7 }); },
   grow() { [330, 440, 554, 659, 880].forEach((f, i) => tone({ f, type: 'square', t: i * 0.06, d: 0.14, v: 0.05 })); },
   giggle() { [700, 820, 700, 880].forEach((f, i) => tone({ f: f * rand(0.95, 1.05), f2: f * 1.25, type: 'triangle', t: i * 0.09, d: 0.08, v: 0.12 })); },
+  oops() { [392, 370, 349].forEach((f, i) => tone({ f, f2: f * 0.97, type: 'sawtooth', t: i * 0.17, d: 0.16, v: 0.06 })); tone({ f: 330, f2: 247, type: 'sawtooth', t: 0.51, d: 0.5, v: 0.07 }); },
+  boom() { noise({ d: 0.9, v: 0.42, f: 700, f2: 60, q: 0.5, type: 'lowpass' }); tone({ f: 110, f2: 30, type: 'sine', d: 0.6, v: 0.4 }); },
+  zap() { for (let i = 0; i < 6; i++) tone({ f: rand(700, 2200), f2: rand(200, 900), type: 'square', t: i * 0.04, d: 0.04, v: 0.07 }); },
+  skid() { tone({ f: 1100, f2: 700, type: 'sawtooth', d: 0.35, v: 0.05 }); noise({ d: 0.35, v: 0.12, f: 2600, f2: 1500, q: 4 }); },
   jingle() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone({ f, type: 'triangle', t: i * 0.12, d: i === 6 ? 1.2 : 0.35, v: 0.2 })); },
 };
 

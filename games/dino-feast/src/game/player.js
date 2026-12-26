@@ -41,6 +41,7 @@ export class Player {
     this.extraFloor = -Infinity; // set by the game, e.g. to hop over a dinosaur
     this.hold = null; // { face: Vector3 } while he stops in mid-air to watch something
     this.carrying = false;
+    this.tumble = 0; // seconds left of falling after a bump
   }
 
   /** Stop in mid-air (still flapping) and turn to face `face` until release(). */
@@ -107,6 +108,7 @@ export class Player {
     if (!vIn && !this.hold && pos.y > floor - HOVER + CRUISE + 1) target = -1.6;
     if (target > 0 && pos.y >= MAX_ALT) target = 0;
     if (target < 0 && pos.y <= minY + 0.05) target = 0;
+    if (this.tumble > 0) { this.tumble -= dt; target = pos.y > minY + 0.05 ? -VERT * 1.7 : 0; this.yaw += dt * 3.2; }
     this.vSpeed = damp(this.vSpeed, target, 8, dt);
     pos.y += this.vSpeed * dt;
     if (pos.y < minY) {

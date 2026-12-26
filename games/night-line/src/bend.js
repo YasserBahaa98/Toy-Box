@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CURVES, HILLS } from './route.js';
 
 // The whole game is laid out in "straight space": the track runs along -z (z = -dist) and x is the
 // sideways offset. At draw time every vertex is bent onto a curvy, hilly centre line, so the gameplay
@@ -10,29 +11,7 @@ import * as THREE from 'three';
 //
 // Stations, the bridge and the start are kept straight and flat (their long platforms are single boxes).
 
-// [start dist, curvature (1/m, + = bends right)] - each piece runs until the next one starts.
-const CURVES = [
-  [0, 0], // (the first piece also extends backwards behind the start)
-  [70, 1 / 450], [190, -1 / 450], [310, 0],          // S-bend through the fields
-  [650, -1 / 500], [750, 1 / 500], [850, 0],         // a swerve inside tunnel 1
-  [1030, 1 / 600], [1140, -1 / 600], [1250, 0],      // past the village
-  [1420, 1 / 500], [1520, -1 / 500], [1620, 0],      // tunnel 2
-  [1640, -1 / 450], [1700, 1 / 450], [1760, 0],      // little wiggle before tunnel 3
-  [1780, 1 / 450], [1840, -1 / 450], [1900, 0],      // tunnel 3
-  [1920, -1 / 420], [1980, 1 / 420], [2040, 0],      // into Moon Bay
-  [2200, 1 / 500], [2320, 0],                        // end of the line
-];
-
-// [start dist, length, height] - one smooth bump each (negative = dip)
-const HILLS = [
-  [80, 340, 7],
-  [610, 270, 5],
-  [1035, 195, 6],
-  [1630, 125, -4],
-  [1905, 130, 5],
-  [2190, 260, 6],
-];
-
+// The bends [start, curvature (1/m, + = right)] and hills [start, length, height (negative = dip)] are made up in route.js.
 // starting position / heading of every arc
 const SEG = [];
 {

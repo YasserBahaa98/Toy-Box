@@ -2,24 +2,25 @@
 
 Play: https://yasserbahaa98.github.io/game-box/
 
-Tiny 3D games for a very small child: simple to play, silly choices, nobody loses, lots of things go boom.
+Tiny 3D games for a very small child: silly choices, a new made-up world every round, and plenty of crashes. Nobody ever
+gets a game over: you fall, get up and finish with one, two or three stars.
 One page with a grid of games, one app to install, no ads, no accounts. All art and sound is made in code.
 
 | Game | What happens |
 |---|---|
-| Hungry Hole | Drag a hungry hole around, swallow things, grow and pick powers. Spit to break what is too big |
-| Dino Babies | Pick an egg, rub it open, wash the baby, drag food to it: every food does something else |
-| Penguin Slide | Draw slides with a finger, in slippery ice, bouncy jelly or speedy rainbow |
-| Monster Band | Drag monsters onto a stage. Each plays its own part; change the music, tap for solos |
-| Crazy Cars | Build a car from silly parts, then choose how to get past walls, lakes and canyons |
-| Zoo Racers | Pick an animal and something to drive, steer, throw pies |
-| Smash Truck | A monster truck drives into everything and grows. Hold for turbo |
-| Critter Sling | Hold to pull, let go to fling an animal at a tower |
-| Flip Bike | Tap to jump, hold in the air to flip |
-| Balloon Plane | Hold to climb, pop balloons, loop through rings |
-| Muddy Zoo | Hold to hose messy animals clean |
-| Night Line | Drive a night train ([details](games/night-line/README.md)) |
-| Dino Feast | Fly a cockatoo and feed baby dinosaurs ([details](games/dino-feast/README.md)) |
+| Hungry Hole | Drag a hungry hole around a new town, swallow things, grow, pick powers. Mind the bombs and the greedy purple hole |
+| Dino Babies | Rub eggs open, wash what comes out, feed it what it wishes for. Smelly socks make it fall over; chase off the thief |
+| Penguin Slide | Draw slides in ice, jelly or rainbow over made-up gaps, past sharks, urchins, wind and pecking birds |
+| Monster Band | Drag monsters on stage, mix music that is new every time, give the fans who they ask for or dodge tomatoes |
+| Crazy Cars | Build a silly car and drive an unknown road: jump rocks, pits and dynamite or fall to pieces, and fetch your friends back |
+| Zoo Racers | Race on a new track every time. Pies, shields, lightning; rocks, barrels and cows send you tumbling |
+| Smash Truck | Pick a monster truck, smash a random arena, stomp and ram rivals, beat a surprise boss before it flips you over |
+| Critter Sling | Pull back, aim and let go at a new tower every time. Each critter has its own trick in the air |
+| Flip Bike | Jump, flip and boost over a made-up track. Land on your head and you crash |
+| Balloon Plane | Drag to fly through lands you choose, drop water bombs, rescue animals. Crash and the parachute opens |
+| Muddy Zoo | Every guest is a different mess: hose, sponge or blower? The wrong tool knocks them over |
+| Night Line | Drive a night train on a new railway every trip. Blow the horn for animals on the track, and don't go too fast ([details](games/night-line/README.md)) |
+| Dino Feast | Fly a cockatoo, feed baby dinosaurs, and fool the grumpy pterosaur with a stunt ([details](games/dino-feast/README.md)) |
 
 ## Commands
 

@@ -1,5 +1,6 @@
 // A cheeky hole with eyes. Drag it around: whatever fits, falls in. Too big? Spit something at it and it breaks into
-// bites. Every time the hole grows, choose a new power. It ends with a giant dessert and a burp that brings it all back.
+// bites. Every time the hole grows, choose a new power. Bombs make it sick, and a bigger purple hole bites: spit at that one
+// until it is small, then eat it. The town is laid out anew every round. It ends with a giant dessert and a burp.
 import * as THREE from 'three';
 import { createGame } from '../../shared/engine.js';
 import { makeBits } from '../../shared/bits.js';
@@ -7,7 +8,8 @@ import { animalGeo, ANIMALS } from '../../shared/animals.js';
 import { GEO, blob, join, vcMat, makeCrowd } from '../../shared/scenery.js';
 import { bx, cylY, paint } from '../../shared/geo.js';
 import { tone, noise } from '../../shared/synth.js';
-import { clamp, damp, rand, pick, shuffle } from '../../shared/math.js';
+import { nextPlace, PLANT } from '../../shared/places.js';
+import { clamp, damp, rand, pick, shuffle, dealer } from '../../shared/math.js';
 
 const TAU = Math.PI * 2, W = 44, RADII = [1.05, 1.75, 2.8, 4.3, 6.1, 8.4];
 const g = createGame({ id: 'hungry-hole', title: 'Hungry Hole', drag: true, buttons: [{ key: 'spit', icon: '💨', color: '#ff5f8f', tap: true }], fov: 44, far: 260, fog: [120, 250], music: { bpm: 120, root: 247 } });
@@ -30,6 +32,7 @@ const T = { // geo, size = how wide a hole it needs, tier = when it can be eaten
   ball: { tier: 0, size: 0.6, geo: () => join([blob(0, 0.55, 0, 0.55, 0.55, 0.55, 0xffffff), blob(0, 0.55, 0, 0.58, 0.2, 0.58, 0xff5f6d), blob(0, 0.95, 0, 0.3, 0.18, 0.3, 0x45b8ff)]) },
   snowball: { tier: 0, size: 0.5, geo: () => blob(0, 0.4, 0, 0.45, 0.42, 0.45, 0xffffff) },
   gift: { tier: 0, size: 0.7, geo: () => join([bx(0.9, 0.8, 0.9, 0, 0.4, 0, 0xff5f6d), bx(0.2, 0.84, 0.94, 0, 0.41, 0, 0xffe14d), bx(0.94, 0.84, 0.2, 0, 0.41, 0, 0xffe14d), blob(-0.2, 0.95, 0, 0.2, 0.12, 0.1, 0xffe14d, 0), blob(0.2, 0.95, 0, 0.2, 0.12, 0.1, 0xffe14d, 0)]) },
+  bomb: { tier: 0, size: 0.6, geo: () => join([blob(0, 0.62, 0, 0.62, 0.62, 0.62, 0x2b2a38, 2), cylY(0.2, 0.2, 0.2, 7, 0, 1.25, 0, 0x55536b), cylY(0.05, 0.05, 0.35, 4, 0, 1.45, 0, 0xe8c08a), blob(0, 1.68, 0, 0.19, 0.19, 0.19, 0xffb52e, 0), ...[-1, 1].map((s) => blob(s * 0.22, 0.75, 0.53, 0.13, 0.17, 0.08, 0xff4d5e, 0))]) },
   hydrant: { tier: 1, size: 0.9, geo: () => join([cylY(0.4, 0.45, 1.1, 8, 0, 0.55, 0, 0xff4d4d), blob(0, 1.15, 0, 0.42, 0.35, 0.42, 0xff4d4d), bx(1.2, 0.3, 0.3, 0, 0.75, 0, 0xffd23f)]) },
   crate: { tier: 1, size: 1.2, geo: () => join([bx(1.5, 1.4, 1.5, 0, 0.7, 0, 0xd9a05b), bx(1.6, 0.2, 1.6, 0, 0.2, 0, 0xb87d3d), bx(1.6, 0.2, 1.6, 0, 1.25, 0, 0xb87d3d)]) },
   bush: { tier: 1, size: 1.1, geo: () => GEO.bush().scale(1.35, 1.35, 1.35) },
@@ -48,22 +51,28 @@ const T = { // geo, size = how wide a hole it needs, tier = when it can be eaten
   sundae: { tier: 5, size: 7.4, geo: () => join([cylY(6.6, 3.2, 6, 18, 0, 3, 0, 0xe0a35c), cylY(7, 7, 0.9, 18, 0, 6.2, 0, 0xf2bf7a), blob(-2.8, 8.4, 1.4, 3.8, 3.6, 3.8, 0xffa9c9, 2), blob(2.8, 8.4, 1.2, 3.8, 3.6, 3.8, 0xb7f0c8, 2), blob(0, 8.8, -2.4, 3.8, 3.6, 3.8, 0x8a5a3a, 2), blob(0, 12, 0, 3.3, 2.6, 3.3, 0xffffff, 2), blob(0, 15, 0, 1.2, 1.2, 1.2, 0xff3b5c)]) },
   donut: { tier: 5, size: 7.4, geo: () => join([paint(new THREE.TorusGeometry(4.6, 2.5, 10, 26).rotateX(Math.PI / 2).translate(0, 2.6, 0), 0xe0a35c), paint(new THREE.TorusGeometry(4.6, 2.55, 7, 26, TAU).rotateX(Math.PI / 2).scale(1, 0.7, 1).translate(0, 3.7, 0), 0x7fd6ff), ...Array.from({ length: 26 }, (_, i) => bx(0.3, 0.3, 1, 0, 0, 0, [0xff5f6d, 0xffe14d, 0xffffff, 0xc78bff][i % 4]).rotateY(i * 1.7).translate(Math.cos(i * 0.97) * (3.4 + (i % 3)), 5.45 - Math.abs((i % 3) - 1) * 0.12, Math.sin(i * 0.97) * (3.4 + (i % 3))))]) },
 };
+for (const k of ['cactus', 'lolly', 'cane', 'shroom', 'crystal', 'autumn', 'spooky', 'vent', 'coral']) T[k] = { tier: 2, size: 1.8, geo: () => PLANT[k]().clone().scale(1.35, 1.35, 1.35) }; T.pumpkin = { tier: 1, size: 1, geo: () => PLANT.pumpkin().clone().scale(1.4, 1.4, 1.4) };
 const beasts = shuffle(ANIMALS).slice(0, 5); beasts.forEach((k) => { T[k] = { tier: 1, size: 1.25, beast: true, geo: () => animalGeo(k).clone().scale(1.25, 1.25, 1.25) }; });
 for (const t of Object.values(T)) t.crowd = makeCrowd(scene, t.geo(), vcMat, t.tier < 2 ? 90 : 34);
-const THEMES = [
-  { sky: ['#5fd0ff', '#d9f7c4'], land: 0x86d962, path: 0x6f7b94, dash: 0xffffff, mix: [['flower', 16], ['daisy', 12], ['apple', 12], ['duck', 10], ['cone', 10], ['hydrant', 8], ['crate', 10], ['bush', 10], ['tree', 20], ['house', 9], ['towerA', 3], ['towerB', 3], ['wheel', 1]], cars: ['car', 'taxi', 'van', 'taxi'], bus: true, last: 'cake' },
-  { sky: ['#38c6ff', '#fff0c4'], land: 0xffe2a0, path: 0xe9bd70, dash: 0xfff3cf, mix: [['shell', 18], ['ball', 14], ['apple', 10], ['duck', 14], ['castle', 14], ['crate', 8], ['bush', 6], ['palm', 18], ['brolly', 12], ['boat', 7], ['house', 3], ['towerB', 3], ['wheel', 2], ['towerA', 1]], cars: ['van', 'taxi', 'car', 'van'], last: 'sundae' },
-  { sky: ['#8fc8ff', '#f4f9ff'], land: 0xeef6ff, path: 0xb9d4ec, dash: 0xffffff, mix: [['snowball', 18], ['gift', 18], ['duck', 12], ['cone', 10], ['snowman', 14], ['crate', 10], ['pine', 26], ['igloo', 7], ['house', 4], ['towerB', 3], ['wheel', 2], ['towerA', 2]], cars: ['car', 'van', 'taxi', 'car'], bus: true, last: 'donut' },
-];
+/** What stands in this town: some of everything, in a new mix and with the plants of the place. */
+function newTown() {
+  const P = nextPlace(), some = (list, n, many) => shuffle(list).slice(0, n).map((k) => [k, many]), trees = [...new Set(P.plants)].map((k) => [k, 11]);
+  return { sky: P.sky, land: P.land, path: new THREE.Color(P.dirt).lerp(new THREE.Color(P.land), 0.25), dash: 0xffffff, cars: shuffle(['car', 'taxi', 'van', 'taxi', 'car']).slice(0, 4), bus: Math.random() < 0.6, last: pickLast(),
+    mix: [...some(['flower', 'daisy', 'apple', 'cone', 'shell', 'ball', 'snowball', 'gift'], 5, 12), ['duck', 8], ['bomb', 9], ...some(['hydrant', 'crate', 'bush', 'castle', 'snowman', 'pumpkin'], 4, 9), ...trees, ...some(['brolly', 'palm', 'tree', 'pine'], 1, 7), ...some(['house', 'igloo', 'boat', 'house'], 2, 5), ...some(['towerA', 'towerB', 'wheel', 'towerA'], 3, 2)] };
+}
+const pickLast = dealer(['cake', 'sundae', 'donut']);
 
 // ---------------------------------------------------------------- the ground, and the trick that makes a real hole in it
 // Ground and roads are painted first without depth. Then an invisible ring around the hole writes depth, so
 // things that sink are cut off by the ground everywhere except inside the hole.
 const flat = (geo, m, order) => { const o = new THREE.Mesh(geo, m); o.renderOrder = order; o.frustumCulled = false; scene.add(o); return o; };
 const land = flat(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ depthWrite: false, depthTest: false }), -10);
-const ROADS = [-27, 27], roadGeo = (list) => join(list), slab = (w, d, x, z) => paint(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0, z), 0xffffff);
-const roads = flat(roadGeo(ROADS.flatMap((r) => [slab(6, 200, r, 0), slab(200, 6, 0, r)]).concat(paint(new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2), 0xffffff))), new THREE.MeshBasicMaterial({ depthWrite: false, depthTest: false }), -9);
-const dashes = flat(roadGeo(ROADS.flatMap((r) => Array.from({ length: 24 }, (_, i) => [slab(0.35, 2, r, -46 + i * 4), slab(2, 0.35, -46 + i * 4, r)]).flat())), new THREE.MeshBasicMaterial({ depthWrite: false, depthTest: false }), -8);
+const slab = (w, d, x, z) => paint(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0, z), 0xffffff), BX = [-27, 27], BZ = [-27, 27]; // two streets each way
+const roads = flat(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ depthWrite: false, depthTest: false }), -9), dashes = flat(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ depthWrite: false, depthTest: false }), -8);
+function pave() {
+  for (const B of [BX, BZ]) { B[0] = -rand(17, 34); B[1] = rand(26, 36); } roads.geometry.dispose(); dashes.geometry.dispose();
+  roads.geometry = join([...BX.map((x) => slab(6, 200, x, 0)), ...BZ.map((z) => slab(200, 6, 0, z)), paint(new THREE.CircleGeometry(11, 28).rotateX(-Math.PI / 2), 0xffffff)]); dashes.geometry = join(Array.from({ length: 24 }, (_, i) => [...BX.map((x) => slab(0.35, 2, x, -46 + i * 4)), ...BZ.map((z) => slab(2, 0.35, -46 + i * 4, z))]).flat());
+}
 const dark = makeCrowd(scene, new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2).translate(0.25, 0.04, 0.2), new THREE.MeshBasicMaterial({ color: 0x24304a, transparent: true, opacity: 0.2, depthWrite: false }), 420);
 const hole = new THREE.Group(); scene.add(hole);
 const layer = (geo, m, order) => { const o = new THREE.Mesh(geo, m); o.renderOrder = order; hole.add(o); return o; };
@@ -85,6 +94,7 @@ const tongue = new THREE.Mesh(join([blob(0, 0, 0.35, 0.3, 0.09, 0.5, 0xff4d7d, 1
 const PICKS = { magnet: '🧲', chilli: '🌶️', wind: '🌪️', twin: '👶', triple: '💥', eyes: '😍' };
 const baby = new THREE.Group(); scene.add(baby); // the twin: a small hole that hops along and eats the small things
 baby.add(new THREE.Mesh(join([paint(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2).translate(0, 0.05, 0), 0x3a0f2c), paint(new THREE.RingGeometry(0.95, 1.2, 20).rotateX(-Math.PI / 2).translate(0, 0.06, 0), 0x45b8ff), ...[-1, 1].flatMap((s) => [blob(s * 0.42, 0.42, -1, 0.36, 0.4, 0.32, 0xffffff), blob(s * 0.42, 0.45, -0.75, 0.18, 0.2, 0.1, 0x1f1b2e)])]), vcMat));
+const rival = new THREE.Mesh(join([paint(new THREE.CircleGeometry(1, 22).rotateX(-Math.PI / 2).translate(0, 0.05, 0), 0x1d0f33), paint(new THREE.RingGeometry(0.93, 1.16, 22).rotateX(-Math.PI / 2).translate(0, 0.06, 0), 0x9b5de5), ...Array.from({ length: 9 }, (_, i) => paint(new THREE.ConeGeometry(0.13, 0.4, 4).rotateX(-1).translate(0, 0.16, -0.8).rotateY((i / 9) * TAU), 0xffffff)), ...[-1, 1].flatMap((s) => [blob(s * 0.42, 0.45, -1, 0.36, 0.4, 0.32, 0xffffff), blob(s * 0.38, 0.42, -0.73, 0.16, 0.2, 0.1, 0xd92b4b), bx(0.62, 0.14, 0.2, 0, 0, 0, 0x4a2380).rotateZ(s * 0.45).translate(s * 0.42, 0.82, -0.78)])]), vcMat); scene.add(rival);
 const swirl = new THREE.Mesh(join([0, 1, 2, 3, 4].map((i) => paint(new THREE.TorusGeometry(0.5 + i * 0.32, 0.12, 4, 14, 5).rotateX(Math.PI / 2).rotateY(i * 1.3).translate(Math.sin(i) * 0.15, 0.4 + i * 0.75, 0), i % 2 ? 0xffffff : 0xbfe6ff))), vcMat); scene.add(swirl);
 const POWER = {
   chilli: { icon: '🌶️', geo: join([blob(0, 0.9, 0, 0.45, 0.9, 0.45, 0xff2e2e), blob(0.2, 0.25, 0, 0.25, 0.4, 0.25, 0xff2e2e), blob(0, 1.8, 0, 0.3, 0.16, 0.3, 0x3fae49), cylY(0.07, 0.07, 0.5, 5, 0, 2, 0, 0x3fae49)]) },
@@ -103,12 +113,13 @@ g.press = (key) => { if (key === 'spit') spit(); };
 function spit() {
   if (reload > 0 || ending) return;
   const ammo = gone.filter((t) => t !== big && t.size < 2.6); if (!ammo.length) { sfx.squish(); wobble = 1; bits.puff({ x: pos.x, y: 0.5, z: pos.z }, 0xbfeaff, { n: 6, speed: 2, up: 7, size: 0.3 }); return; }
-  reload = 0.35; let best = null, bd = 1e9;
+  reload = 0.35; let best = null, bd = 1e9; const evil = foe.wait <= 0 && foe.big && Math.hypot(foe.x - pos.x, foe.z - pos.z) < 24 + r * 4;
   for (const t of things) { if (t.state !== 'still' || fits(t) || t === big) continue; const d = Math.hypot(t.o.position.x - pos.x, t.o.position.z - pos.z) - t.size; if (d < 16 + r * 4 && d < bd) { bd = d; best = t; } }
   if (!best) for (const t of things) { if (t.state !== 'still' || t === big) continue; const d = Math.hypot(t.o.position.x - pos.x, t.o.position.z - pos.z); if (d < 12 + r * 3 && d > r && d < bd) { bd = d; best = t; } }
+  if (evil) best = foe;
   for (let i = 0; i < (triple ? 3 : 1) && ammo.length; i++) {
     const t = ammo.splice(ammo.length - 1 - i, 1)[0] ?? ammo.pop(); if (!t) break; gone.splice(gone.indexOf(t), 1); t.state = 'shot'; t.o.visible = true; t.o.position.set(pos.x, 0, pos.z); t.o.scale.setScalar(1);
-    const a = rand(TAU), to = best?.o.position; shots.push(t); t.time = 0; t.aim = best; t.from = [pos.x, pos.z]; t.to = to ? [to.x + (i ? rand(-3, 3) : 0), to.z + (i ? rand(-3, 3) : 0)] : [pos.x + Math.sin(a) * 9, pos.z + Math.cos(a) * 9];
+    const a = rand(TAU), to = best === foe ? foe : best?.o.position; shots.push(t); t.time = 0; t.aim = best; t.from = [pos.x, pos.z]; t.to = to ? [to.x + (i ? rand(-3, 3) : 0), to.z + (i ? rand(-3, 3) : 0)] : [pos.x + Math.sin(a) * 9, pos.z + Math.cos(a) * 9];
   }
   tone({ f: 200, f2: 700, type: 'square', d: 0.12, v: 0.08 }); noise({ d: 0.12, v: 0.25, f: 700, f2: 2200, q: 1.5 }); wobble = 1; bits.puff({ x: pos.x, y: 0.6, z: pos.z }, 0xffffff, { n: 6, speed: 2.5, up: 6, size: 0.2 + r * 0.1 });
 }
@@ -119,16 +130,16 @@ function smash(t) { // broken into bites: little things that fit
 }
 
 // ---------------------------------------------------------------- a round
-let things, theme, stage, r, showR, eaten, food, need, turbo, magnet, big, shots, twin, wind, triple, reload, wobble, tease, gone, ending, burps, blink, stageT, bite;
+let foe, sick, eventT, things, theme, stage, r, showR, eaten, food, need, turbo, magnet, big, shots, twin, wind, triple, reload, wobble, tease, gone, ending, burps, blink, stageT, bite;
 const pos = new THREE.Vector3(), vel = new THREE.Vector3(), aim = new THREE.Vector3(), ray = new THREE.Vector3();
 const free = (x, z, size) => things.every((t) => (t.o.position.x - x) ** 2 + (t.o.position.z - z) ** 2 > (t.size + size + 0.3) ** 2);
-const onRoad = (x, z, size) => ROADS.some((q) => Math.abs(x - q) < 3 + size || Math.abs(z - q) < 3 + size);
+const onRoad = (x, z, size) => BX.some((q) => Math.abs(x - q) < 3 + size) || BZ.some((q) => Math.abs(z - q) < 3 + size);
 function add(kind, x, z, ry = rand(TAU)) {
   const k = T[kind], o = k.crowd.add(), d = dark.add(); o.position.set(x, 0, z); o.rotation.set(0, ry, 0); o.scale.setScalar(1); d.position.set(x, 0, z); d.scale.setScalar(k.size * 0.95);
   const t = { kind, o, d, size: k.size, tier: k.tier, beast: k.beast, val: k.size ** 1.3, state: 'still', vx: 0, vy: 0, vz: 0, p: rand(9), home: [x, z] }; things.push(t); return t;
 }
 g.reset = () => {
-  theme = THEMES[g.level % THEMES.length]; g.sky(...theme.sky); land.material.color.set(theme.land); roads.material.color.set(theme.path); dashes.material.color.set(theme.dash);
+  theme = newTown(); pave(); g.sky(...theme.sky); land.material.color.set(theme.land); roads.material.color.set(theme.path); dashes.material.color.set(theme.dash);
   for (const t of Object.values(T)) t.crowd.clear(); dark.clear(); things = []; gone = [];
   pos.set(0, 0, 21); vel.set(0, 0, 0);
   big = add(theme.last, 0, 0, 0);
@@ -147,7 +158,7 @@ g.reset = () => {
   if (theme.bus) { const t = add('bus', 0, 0); t.state = 'drive'; t.lane = 1; t.at = 28; }
   need = RADII.slice(0, 5).map((_, s) => things.filter((t) => t.tier <= s).reduce((a, t) => a + t.val, 0) * [0.4, 0.36, 0.34, 0.36, 0.42][s]);
   gifts.forEach((p, i) => { p.wait = 0; p.o.visible = true; placeGift(p, i); });
-  stage = 0; r = showR = RADII[0]; eaten = food = turbo = magnet = wobble = tease = burps = stageT = bite = 0; ending = 0; blink = 2; shots = []; twin = wind = triple = false; reload = 0; g.button('spit', '💨', false);
+  stage = 0; r = showR = RADII[0]; eaten = food = turbo = magnet = wobble = tease = burps = stageT = bite = 0; ending = 0; blink = 2; shots = []; twin = wind = triple = false; reload = sick = 0; eventT = rand(14, 20); foe = { wait: 12, x: 0, z: 0, size: 0, big: true, ate: 0, to: null, daze: 0 }; rival.visible = false; g.button('spit', '💨', false);
   g.count('😋', 0); g.progress(0, '🕳️'); cam(0, true);
 };
 function placeGift(p) { for (let k = 0; k < 60; k++) { const x = rand(-W * 0.8, W * 0.8), z = rand(-W * 0.8, W * 0.8); if (Math.hypot(x, z) > 13 && Math.hypot(x - pos.x, z - pos.z) > 14 && free(x, z, 1)) { p.o.position.set(x, 0.3, z); return; } } p.o.position.set(-20, 0.3, 14); }
@@ -155,6 +166,7 @@ function cam(dt, snap) { const d = 13 + showR * 5.2; g.look(pos.x * 0.94, d * 0.
 
 const fits = (t) => t.size < r * 0.97 && (t !== big || stage === 5);
 function swallow(t, into = pos) {
+  if (t.kind === 'bomb') { if (into === pos && sick <= 0) poison(t); return; }
   t.state = 'fall'; t.into = into; t.vy = 1.5; t.d.visible = false; gulp(t.size); wobble = Math.min(1, wobble + 0.35 + t.size * 0.1);
   if (!g.playing && g.state !== 'title') return;
   eaten++; food += t.val; if (g.playing) g.count('😋', eaten);
@@ -169,24 +181,41 @@ function swallow(t, into = pos) {
   }
 }
 
-function hunt(at, size, far) { let best = null, bd = 1e9; for (const t of things) { if ((t.state !== 'still' && t.state !== 'walk') || t.size > size) continue; const p = t.o.position, d = Math.hypot(p.x - at.x, p.z - at.z) + Math.hypot(p.x - pos.x, p.z - pos.z) * 0.5; if (far === 2 && Math.hypot(p.x - pos.x, p.z - pos.z) < r + 3) continue; if (d < bd) { bd = d; best = t; } } return best; }
+/** Lose what was eaten last: it flies out again. */
+function spill(n) { for (let i = 0; i < n; i++) { const at = gone.findLastIndex((t) => t !== big && t.size < 2.6); if (at < 0) return; const t = gone.splice(at, 1)[0], a = rand(TAU), v = rand(5, 9) + r; food = Math.max(need[stage - 1] ?? 0, food - t.val); eaten--; Object.assign(t, { state: 'fly', vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(12, 18) }); t.o.visible = true; t.o.scale.setScalar(1); t.o.position.set(pos.x, 0, pos.z); } g.count('😋', eaten); }
+function poison(t) { t.state = 'broken'; t.o.visible = t.d.visible = false; sfx.boom(); g.shake(1); g.slowmo(0.4, 0.4); bits.puff({ x: pos.x, y: 0.6, z: pos.z }, 0x4a4757, { n: 16, speed: 5, up: 10, size: 0.5 + r * 0.2, life: 1.3 }); bits.puff({ x: pos.x, y: 0.6, z: pos.z }, 0xffa62b, { n: 10, speed: 6, up: 8, size: 0.4 + r * 0.2 }); wobble = 1; if (!g.playing) return; sick = 3.4; g.oops('💣🤢', pos, 1); spill(6); }
+/** The purple hole: comes for you while it is bigger. Spit makes it small, and then it is food. */
+function rivalMove(dt) {
+  const f = foe; if (f.wait > 0) { f.wait -= g.idle < 5 ? dt : 0; if (f.wait <= 0) { const a = rand(TAU); f.x = clamp(pos.x + Math.cos(a) * (18 + r * 3), -W, W); f.z = clamp(pos.z + Math.sin(a) * (18 + r * 3), -W, W); f.big = true; f.size = 0.1; f.daze = 0; rival.visible = true; [200, 170, 140].forEach((q, i) => tone({ f: q, type: 'sawtooth', t: i * 0.14, d: 0.13, v: 0.12 })); g.pop('😈', { x: f.x, y: 1, z: f.z }); } return; }
+  f.size = damp(f.size, f.big ? Math.min(r * 1.25, r + 1.2) : r * 0.55, 4, dt); f.daze = Math.max(0, f.daze - dt); const dx = pos.x - f.x, dz = pos.z - f.z, d = Math.hypot(dx, dz) || 1; let vx = 0, vz = 0, v = 0;
+  if (f.daze > 0) v = 0; else if (!f.big) { v = 5 + r * 1.2; vx = -dx / d + Math.sin(g.t * 2) * 0.7; vz = -dz / d + Math.cos(g.t * 2.6) * 0.7; } else if (sick <= 0 && g.idle < 4 && d < 26 + r * 4) { v = 4.6 + r * 1.25; vx = dx / d; vz = dz / d; } else { v = 4; vx = Math.sin(g.t * 0.6); vz = Math.cos(g.t * 0.8); }
+  f.x = clamp(f.x + vx * v * dt, -W, W); f.z = clamp(f.z + vz * v * dt, -W, W);
+  if (f.big && f.ate < 22) for (const t of things) if ((t.state === 'still' || t.state === 'walk') && t.tier < 1 && t.kind !== 'bomb' && Math.hypot(t.o.position.x - f.x, t.o.position.z - f.z) < f.size * 0.8) { f.ate++; t.state = 'fall'; t.into = f; t.vy = 1; t.d.visible = false; break; }
+  if (f.big && f.daze <= 0 && d < (f.size + r) * 0.75 && sick <= 0) { f.daze = 1.4; const k = 7 + r; vel.set((dx / d) * k * 3, 0, (dz / d) * k * 3); sick = 1.1; wobble = 1; sfx.crash(1); g.oops('😈🦷', pos, 0.9); spill(7); g.later(0.5, () => sfx.giggle()); }
+  else if (!f.big && d < r * 0.95) { f.wait = rand(16, 24); rival.visible = false; burp(1); g.shake(0.6); g.pop('😋👑', pos); food += (need[stage] - (need[stage - 1] ?? 0)) * 0.3 || 0; f.ate = 0; eaten += 5; g.count('😋', eaten); bits.burst(pos, [0x9b5de5, 0xffffff, 0xffe14d], { n: 26, speed: 6 + r, up: 12, size: 0.3 + r * 0.08 }); if (Math.random() < 0.5) magnet = 6; else turbo = 5; }
+  rival.position.set(f.x, 0.04 + (f.daze ? 0 : Math.abs(Math.sin(g.t * 8)) * 0.2), f.z); rival.rotation.y = f.daze ? g.t * 9 : Math.sin(g.t * 3) * 0.3; rival.scale.setScalar(Math.max(0.05, f.size));
+}
+/** Now and then something falls from the sky. */
+function surprise() { const k = pick(['duck', 'gift', 'ball', 'bomb', 'apple']); eventT = rand(16, 24); sfx.whee(); g.pop({ duck: '🦆🌧️', gift: '🎁🌧️', ball: '🏐🌧️', bomb: '💣🌧️', apple: '🍎🌧️' }[k], null); for (let i = 0; i < (k === 'bomb' ? 5 : 12); i++) { const a = rand(TAU), q = r + rand(3, 13), t = add(k, clamp(pos.x + Math.cos(a) * q, -W, W), clamp(pos.z + Math.sin(a) * q, -W, W)); t.state = 'fly'; t.vy = 0; t.o.position.y = 22 + i * 2; t.d.visible = false; } }
+
+function hunt(at, size, far) { let best = null, bd = 1e9; for (const t of things) { if ((t.state !== 'still' && t.state !== 'walk') || t.size > size || t.kind === 'bomb') continue; const p = t.o.position, d = Math.hypot(p.x - at.x, p.z - at.z) + Math.hypot(p.x - pos.x, p.z - pos.z) * 0.5; if (far === 2 && Math.hypot(p.x - pos.x, p.z - pos.z) < r + 3) continue; if (d < bd) { bd = d; best = t; } } return best; }
 function chase(at, t, v, dt, size) { if (!t) return; const p = t.o.position, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < size * 0.9) { swallow(t, at); return; } at.x += ((p.x - at.x) / d) * v * dt; at.z += ((p.z - at.z) / d) * v * dt; }
 
 g.update = (dt) => {
-  const own = g.finger.on || (g.playing && g.idle < 2.5), demo = !g.playing || !own;
+  const own = g.playing, demo = g.state === 'title';
   // ------------------------------------------------ steering: to the finger, or to the nearest snack
-  let speed = (7.5 + r * 2.1) * (turbo > 0 ? 1.75 : 1); aim.set(0, 0, 0);
+  let speed = (7.5 + r * 2.1) * (turbo > 0 ? 1.75 : 1) * (sick > 0 ? 0.45 : 1); sick = Math.max(0, sick - dt); if (g.playing && !ending) { rivalMove(dt); eventT -= g.idle < 5 ? dt : 0; if (eventT < 0) surprise(); } if (sick > 0 && Math.random() < dt * 12) bits.puff({ x: pos.x + rand(-r, r) * 0.6, y: 0.4, z: pos.z }, 0x9be05c, { n: 1, up: 4, size: 0.25 + r * 0.1 }); aim.set(0, 0, 0);
   if (g.finger.on) {
     ray.set(g.finger.x, g.finger.y, 0.5).unproject(g.camera).sub(g.camera.position); const k = -g.camera.position.y / ray.y;
     aim.set(g.camera.position.x + ray.x * k - pos.x, 0, g.camera.position.z + ray.z * k - pos.z); const d = aim.length(); aim.multiplyScalar(d < 0.2 ? 0 : (Math.min(1, d / 3) * speed) / d);
   } else if (demo && !ending) {
-    let best = null, bd = 1e9; for (const t of things) { if (t.state === 'fall' || t.state === 'gone' || !fits(t)) continue; const d = Math.hypot(t.o.position.x - pos.x, t.o.position.z - pos.z) - t.size * 2.5; if (d < bd) { bd = d; best = t; } }
+    let best = null, bd = 1e9; for (const t of things) { if (t.state === 'fall' || t.state === 'gone' || t.state === 'broken' || t.kind === 'bomb' || !fits(t)) continue; const d = Math.hypot(t.o.position.x - pos.x, t.o.position.z - pos.z) - t.size * 2.5; if (d < bd) { bd = d; best = t; } }
     if (best) { aim.set(best.o.position.x - pos.x, 0, best.o.position.z - pos.z); const d = aim.length() || 1; aim.multiplyScalar((speed * 0.8) / Math.max(d, 1)); }
   }
   if (ending) aim.set(0, 0, 0);
   vel.lerp(aim, 1 - Math.exp(-9 * dt)); pos.addScaledVector(vel, dt); pos.x = clamp(pos.x, -W, W); pos.z = clamp(pos.z, -W, W);
   turbo = Math.max(0, turbo - dt); magnet = Math.max(0, magnet - dt); tease -= dt; stageT = Math.max(0, stageT - dt); wobble = damp(wobble, 0, 5, dt); bite = Math.max(0, bite - dt);
-  showR = damp(showR, r, 5, dt);
+  showR = damp(showR, sick > 0 ? r * 0.8 : r, 5, dt);
 
   // ------------------------------------------------ everything in town
   const reach = magnet > 0 ? r * 2.6 + 2 : r * 1.12;
@@ -200,7 +229,7 @@ g.update = (dt) => {
     }
     if (t.state === 'shot') {
       t.time += dt * 1.9; const k = Math.min(1, t.time); p.set(t.from[0] + (t.to[0] - t.from[0]) * k, Math.sin(k * Math.PI) * (4 + r) + k * 1.5, t.from[1] + (t.to[1] - t.from[1]) * k); o.rotation.x += dt * 14;
-      if (k >= 1) { shots.splice(shots.indexOf(t), 1); const q = t.aim; if (q?.state === 'still' && Math.hypot(q.o.position.x - p.x, q.o.position.z - p.z) < q.size + 2) { q.hits = (q.hits ?? 0) + 1; if (q.size < 2.5 || q.hits >= (q.size > 4 ? 3 : 2)) smash(q); else { sfx.crash(0.8); g.shake(0.3); q.shook = 0.8; if (g.playing) g.pop(pick(['BONK!', '🤕', 'POW!']), p); } } else sfx.boing(); t.state = 'fly'; t.vx = rand(-3, 3); t.vz = rand(-3, 3); t.vy = 8; }
+      if (k >= 1) { shots.splice(shots.indexOf(t), 1); const q = t.aim; if (q === foe) { if (foe.big && foe.wait <= 0 && Math.hypot(foe.x - p.x, foe.z - p.z) < foe.size + 3.5) { foe.big = false; foe.daze = 2.2; sfx.crash(1.2); g.shake(0.6); if (g.playing) g.pop('😵‍💫', p); bits.burst(p, [0x9b5de5, 0xffffff], { n: 18, speed: 7, up: 10, size: 0.4 }); } else sfx.boing(); } else if (q?.state === 'still' && Math.hypot(q.o.position.x - p.x, q.o.position.z - p.z) < q.size + 2) { q.hits = (q.hits ?? 0) + 1; if (q.size < 2.5 || q.hits >= (q.size > 4 ? 3 : 2)) smash(q); else { sfx.crash(0.8); g.shake(0.3); q.shook = 0.8; if (g.playing) g.pop(pick(['BONK!', '🤕', 'POW!']), p); } } else sfx.boing(); t.state = 'fly'; t.vx = rand(-3, 3); t.vz = rand(-3, 3); t.vy = 8; }
       continue;
     }
     if (t.state === 'fly') { t.vy -= 24 * dt; p.x += t.vx * dt; p.y += t.vy * dt; p.z += t.vz * dt; o.rotation.x += dt * 5; if (p.y < 0 && t.vy < 0) { p.y = 0; o.rotation.set(0, rand(TAU), 0); t.state = burps ? 'party' : t.beast ? 'walk' : 'still'; t.d.visible = true; p.x = clamp(p.x, -W, W); p.z = clamp(p.z, -W, W); t.home = [p.x, p.z]; t.d.position.set(p.x, 0, p.z); if (Math.random() < 0.3) sfx.pop(); } continue; }
@@ -212,14 +241,14 @@ g.update = (dt) => {
       else if (scared) { vx = (-dx / d) * 4.6; vz = (-dz / d) * 4.6; if (!t.scared) { t.scared = true; if (Math.random() < 0.25) { sfx.whee(); g.pop('😱', p); } } } else { t.scared = false; const a = Math.sin(t.p * 0.35 + t.home[0]) * 4 + t.home[1]; vx = Math.sin(a) * 1.3; vz = Math.cos(a) * 1.3; }
       p.x = clamp(p.x + vx * dt, -W, W); p.z = clamp(p.z + vz * dt, -W, W); o.rotation.y = Math.atan2(vx, vz); p.y = Math.abs(Math.sin(t.p * (scared ? 16 : 8))) * (scared ? 0.45 : 0.2); o.rotation.z = Math.sin(t.p * (scared ? 16 : 8)) * 0.12; t.d.position.set(p.x, 0, p.z);
     } else if (t.state === 'drive') {
-      t.at += dt * (t.kind === 'bus' ? 6 : 8.5); const s = ((t.at + W) % (2 * W + 12)) - W - 6, q = ROADS[t.lane >> 1] + (t.lane % 2 ? -1.5 : 1.5), f = t.lane % 2 ? 1 : -1;
-      if (t.lane < 2) { p.set(ROADS[t.lane], 0, s * f); p.x += f * -1.5; o.rotation.y = f > 0 ? 0 : Math.PI; } else { p.set(s * f, 0, ROADS[t.lane - 2] + f * 1.5); o.rotation.y = f > 0 ? Math.PI / 2 : -Math.PI / 2; } void q;
+      t.at += dt * (t.kind === 'bus' ? 6 : 8.5); const s = ((t.at + W) % (2 * W + 12)) - W - 6, f = t.lane % 2 ? 1 : -1;
+      if (t.lane < 2) { p.set(BX[t.lane], 0, s * f); p.x += f * -1.5; o.rotation.y = f > 0 ? 0 : Math.PI; } else { p.set(s * f, 0, BZ[t.lane - 2] + f * 1.5); o.rotation.y = f > 0 ? Math.PI / 2 : -Math.PI / 2; }
       p.y = Math.abs(Math.sin(t.at * 2)) * 0.08; t.d.position.set(p.x, 0, p.z);
     }
     if (ending) continue;
-    if (fits(t)) {
+    if (sick > 0) continue; if (fits(t)) {
       if (d < r * 0.82) swallow(t);
-      else if (d < reach) { const k = dt * (magnet > 0 ? 16 : 5 + r) / Math.max(d, 0.1); p.x += dx * k; p.z += dz * k; t.d.position.set(p.x, 0, p.z); if (magnet > 0) { o.rotation.y += dt * 9; if (d > r * 1.1) p.y = Math.min(1.2, p.y + dt * 4); } o.rotation.z = Math.sin(g.t * 30) * 0.12; }
+      else if (d < (t.kind === 'bomb' ? r : reach) && !(demo && t.kind === 'bomb')) { const k = dt * (magnet > 0 ? 16 : 5 + r) / Math.max(d, 0.1); p.x += dx * k; p.z += dz * k; t.d.position.set(p.x, 0, p.z); if (magnet > 0) { o.rotation.y += dt * 9; if (d > r * 1.1) p.y = Math.min(1.2, p.y + dt * 4); } o.rotation.z = Math.sin(g.t * 30) * 0.12; }
     } else if (d < r * 0.6 + t.size * 0.9 && own) { // too big for now: it wobbles and laughs at you
       o.rotation.z = Math.sin(g.t * 26) * 0.07; if (tease < 0) { tease = 2.4; sfx.boing(); g.pop(pick(['😝', '🤭', 'Too big!', '😜']), p); }
     } else if (t.state === 'still' && o.rotation.z) o.rotation.z = 0;
@@ -237,7 +266,6 @@ g.update = (dt) => {
 
   // ------------------------------------------------ helpers you chose
   reload = Math.max(0, reload - dt); if (g.playing) g.button('spit', triple ? '💥' : '💨', gone.length > 0 && !ending);
-  if (demo && g.playing && g.idle > 5 && reload <= 0 && Math.random() < dt * 0.4) spit();
   baby.visible = twin && !ending; swirl.visible = wind && !ending;
   if (baby.visible) { const b = hunt(baby.position, r * 0.55, 1); chase(baby.position, b, 9 + r * 1.5, dt, r * 0.55); baby.scale.setScalar(r * 0.55); baby.position.y = Math.abs(Math.sin(g.t * 9)) * 0.25; }
   if (swirl.visible) { const b = hunt(swirl.position, r * 0.95, 2); swirl.rotation.y += dt * 12; swirl.scale.setScalar(0.8 + r * 0.45); if (b) { const p = swirl.position, q = b.o.position; p.x += clamp(q.x - p.x, -1, 1) * 10 * dt; p.z += clamp(q.z - p.z, -1, 1) * 10 * dt; if (Math.hypot(q.x - p.x, q.z - p.z) < 1.2) { b.state = 'fly'; b.vx = (pos.x - q.x) * 0.9; b.vz = (pos.z - q.z) * 0.9; b.vy = 13; b.d.visible = false; sfx.whoosh(); } } } // throws things your way
@@ -247,7 +275,7 @@ g.update = (dt) => {
     ending += dt; const shaky = ending > 1.3 && ending < 3;
     if (shaky) { wobble = 1; g.shake((ending - 1.3) * 0.5); if (Math.random() < dt * 5) { tone({ f: rand(70, 120), f2: 60, type: 'sine', d: 0.2, v: 0.3 }); g.pop(pick(['🥴', '😵‍💫', '🤢']), pos); } }
     if (ending > 3) {
-      if (!burps) { burps = 1; burp(2.2); g.shake(1.6); g.pop('BUUURP!', pos); g.confetti(120); if (g.playing) g.later(3.4, () => g.win()); }
+      if (!burps) { burps = 1; burp(2.2); g.shake(1.6); g.pop('BUUURP!', pos); g.confetti(120); if (g.playing) g.later(3.4, () => g.win(g.stars(1, 4))); }
       const n = Math.min(gone.length, Math.ceil(dt * 75)); for (let i = 0; i < n; i++) { const t = gone.splice(Math.floor(rand(gone.length)), 1)[0], a = rand(TAU), v = t === big ? 0 : rand(4, 17); if (t === big) { gone.push(t); if (gone.length > 1) continue; gone.length = 0; } t.state = 'fly'; t.o.visible = true; t.o.position.set(pos.x, -1, pos.z); t.vx = Math.cos(a) * v; t.vz = Math.sin(a) * v; t.vy = rand(18, 32); if (t === big) { t.vx = -pos.x / 2.2 || 6; t.vz = -pos.z / 2.2 || -6; t.vy = 27; } }
       if (n) bits.puff({ x: pos.x, y: 1, z: pos.z }, 0xc8f0a8, { n: 2, speed: 5, up: 14, size: 1.4 }); if (Math.random() < dt * 12 && gone.length) sfx.pop(rand(12));
       r = damp(r, 2.6, 1.5, dt); if (g.state === 'title' && ending > 9) g.reset();
@@ -258,7 +286,7 @@ g.update = (dt) => {
   hole.position.set(pos.x, 0, pos.z); const sq = 1 + Math.sin(g.t * 22) * wobble * 0.07 + stageT * 0.12 * Math.sin(stageT * 20); hole.scale.set(showR * sq, showR, showR * (2 - sq));
   blink -= dt; if (blink < 0) blink = rand(1.5, 4); const wide = stageT > 0 || ending ? 1.3 : 1;
   for (const e of eyes) { e.scale.set(wide, blink < 0.13 ? 0.15 : wide, wide); e.position.y = 0.42 + Math.abs(Math.sin(g.t * 9)) * Math.min(1, vel.length() / 12) * 0.1; e.p.rotation.y = damp(e.p.rotation.y, clamp(vel.x * 0.07, -0.7, 0.7), 10, dt); e.p.rotation.x = damp(e.p.rotation.x, clamp(vel.z * 0.05, -0.5, 0.6) + (wobble > 0.5 ? 0.4 : 0), 10, dt); }
-  tongue.scale.set(1, 1, 0.55 + Math.sin(g.t * 5) * 0.1 + wobble * 0.5); tongue.visible = !(ending > 1.3 && ending < 5);
+  tongue.scale.set(1, 1, 0.55 + Math.sin(g.t * 5) * 0.1 + wobble * 0.5); rival.visible = rival.visible && !ending && g.state !== 'won'; tongue.visible = !(ending > 1.3 && ending < 5);
 
   const w = 20 + showR * 5.5, near = (o) => Math.abs(o.position.x - pos.x) < w * 1.25 && o.position.z - pos.z < w * 0.6 && o.position.z - pos.z > -w * 1.35;
   for (const t of Object.values(T)) t.crowd.sync(near); dark.sync(near);

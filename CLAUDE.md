@@ -3,10 +3,14 @@
 Games for a very small child on an OPPO A6 (landscape, about 785 x 360 page units, slow GPU). See README.md for layout and commands.
 
 ## Rules for games
-- New games need at least two different things to do, or choices that change what happens; not one button. No reading needed, no losing, no timers. If nobody touches it, it keeps playing itself (`g.idle`).
+- New games need at least two different things to do, or choices that change what happens; not one button. No reading needed.
+- The player plays, not the game. Only the demo behind the title may play itself; an untouched round waits (`g.idle`) and must not win.
+- No hand-made levels. Make up the layout, place, goals and surprises anew every round (`shared/places.js`, `dealer`), and check that every layout can be won.
+- Things go wrong: crashes, falls, thieves, wrong choices. Use `g.oops()`; it costs something small (time, a friend, a star), never the game. Back on your feet within about 2 seconds, and never the same trap twice in a row.
+- No game over. `g.win(g.stars(good, fair))` gives 1 to 3 stars, fewer after many mishaps.
 - Rounds of about 1 to 2 minutes that end in a party and a replay button.
 - Every game its own theme and its own way of playing (drag, draw, rub, build, steer, make music...). Not only animals and cars.
-- `shared/engine.js` has: `drag: true` (`g.finger`), round action buttons (`tap: true`), picture cards (`g.choose`), `g.level` (new places each round).
+- `shared/engine.js` has: `drag: true` (`g.finger`), round action buttons (`tap: true`), picture cards (`g.choose`), `g.oops`, `g.stars`.
 - Rubbing or dragging must also work as a plain tap: small fingers miss.
 - Original characters and names only. Art and sound in code; no image, audio or video files (thumb.jpg is generated).
 - `shared/` is a toolbox, not a requirement. Use it when it fits; a very different game can ignore it.

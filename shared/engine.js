@@ -5,15 +5,17 @@
 //   g.reset = () => {...}            build / rewind the round (called once at load and before every replay)
 //   g.update = (dt) => {...}         every frame, also behind the title and win screens (check g.playing)
 //   g.press = (key) => {...}         optional; g.release too. Or just read g.held[key] in update.
-//   g.win()                          the round is over: confetti and a replay button
+//   g.win(stars)                     the round is over: confetti, 1 to 3 stars (fewer for crashes) and a replay button
 //   g.start()                        call last
 //
 // music: { bpm, root } tunes the background music; music: false = the game makes its own.
 // drag: true = steer with a finger: g.finger { on, x, y } follows it (-1..1 across the screen).
 // A button with tap: true is a round action button of its own (at: 'mid' puts it bottom centre), next to the big halves.
-// g.choose([{ icon, color? }, ...], fn)  stops the game and shows big picture cards; fn(index) gets the choice. If nobody
-//                                  chooses, one is picked after a few seconds.
+// g.choose([{ icon, color? }, ...], fn)  stops the game and shows big picture cards; fn(index) gets the choice.
 // g.level starts at 0 and goes up after every win (remembered), so each round can be a new one.
+//
+// Nothing plays itself: a game that nobody touches waits, and the hint hand comes back. Only the title screen may show a demo.
+// g.oops(text, at) is for crashes and falls: sad sound, shake, a mark against the stars. g.stars() counts them up.
 //
 // Small hands miss buttons, so the WHOLE screen is the button (two buttons: left half / right half).
 import * as THREE from 'three';
@@ -61,11 +63,11 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
   const padOf = (key) => pads.find((p) => p.dataset.key === key), cards = h('div', 'cards off'); let choice = null;
   const hand = h('div', `hand off${drag ? ' swipe' : ''}`, '👆');
   const titleBox = h('div', 'title', `<h1>${title}</h1><button class="play" aria-label="Play">▶</button>`);
-  const winBox = h('div', 'title win off', '<h1>🎉 Yay! 🎉</h1><button class="play again" aria-label="Play again">↻</button>');
+  const winBox = h('div', 'title win off', '<h1>🎉 Yay! 🎉</h1><p class="stars"><b>⭐</b><b>⭐</b><b>⭐</b></p><button class="play again" aria-label="Play again">↻</button>');
 
   const music_ = music === false ? () => {} : makeMusic(music);
   const g = {
-    id, THREE, scene, camera, renderer, sun, sfx, held: {}, finger: { on: false, x: 0, y: 0 }, level: read(`${id}.level`, 0), t: 0, idle: 0, state: 'title', fov,
+    id, THREE, scene, camera, renderer, sun, sfx, held: {}, finger: { on: false, x: 0, y: 0 }, level: read(`${id}.level`, 0), mishaps: 0, t: 0, idle: 0, state: 'title', fov,
     get playing() { return g.state === 'playing'; },
     reset() {}, update() {}, press() {}, release() {},
 
@@ -87,13 +89,13 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     },
     /** Change what an action button shows; ready = false greys it out. */
     button(key, icon, ready = true) { const p = padOf(key), s = p.firstChild; if (icon && s.textContent !== icon) { s.textContent = icon; bump(s); } if (p.classList.contains('wait') === ready) p.classList.toggle('wait', !ready); },
-    choose(list, fn, { wait = 7, low = false } = {}) { // low: smaller cards along the bottom, so the scene stays in view
+    choose(list, fn, { low = false } = {}) { // low: smaller cards along the bottom, so the scene stays in view
       letGo(); cards.innerHTML = ''; cards.classList.remove('off'); cards.classList.toggle('low', low); hand.classList.add('off'); sfx.grow();
       list.forEach((c, i) => {
         const e = h('button', 'card', `<span>${c.icon}</span>`, cards); e.style.setProperty('--c', c.color ?? COLORS[i % 4]); e.style.animationDelay = `${i * 0.12}s`;
-        tapOn(e, () => { if (choice?.left < choice?.wait - 0.35) take(i); });
+        tapOn(e, () => { if (choice?.age > 0.35) take(i); });
       });
-      choice = { fn, wait, left: wait, n: list.length };
+      choice = { fn, age: 0, n: list.length };
     },
     get choosing() { return !!choice; },
     shake(amount = 0.4) { shake = Math.max(shake, amount); },
@@ -107,8 +109,13 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
       camP.set(damp(camP.x, px, rate, dt), damp(camP.y, py, rate, dt), damp(camP.z, pz, rate, dt));
       camT.set(damp(camT.x, tx, rate, dt), damp(camT.y, ty, rate, dt), damp(camT.z, tz, rate, dt));
     },
-    win() {
+    /** Something went wrong: crash, fall, splat. */
+    oops(text, at, k = 0.6) { if (!g.playing) return; g.mishaps++; g.shake(k); sfx.oops(); if (text) g.pop(text, at); },
+    /** 3 stars for up to `good` mishaps, 2 for up to `fair`. */
+    stars: (good = 1, fair = 4) => (g.mishaps <= good ? 3 : g.mishaps <= fair ? 2 : 1),
+    win(stars = 3) {
       if (g.state !== 'playing') return;
+      [...winBox.querySelectorAll('.stars b')].forEach((e, i) => e.classList.toggle('no', i >= stars));
       g.state = 'won'; g.level++; write(`${id}.level`, g.level); letGo(); burstConfetti(200); sfx.jingle();
       hud.classList.add('off'); pads.forEach((p) => p.classList.add('off')); hand.classList.add('off');
       setTimeout(() => { if (g.state === 'won') { winBox.classList.remove('off'); winAt = performance.now(); } }, 1500);
@@ -158,7 +165,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
   mute.addEventListener('click', () => { setMuted(!isMuted()); mute.textContent = isMuted() ? '🔇' : '🔊'; });
   function begin() {
     initSynth(); sfx.tap(); titleBox.classList.add('off'); winBox.classList.add('off');
-    timers = []; slowLeft = 0; g.idle = 0; g.state = 'playing'; choice = null; cards.classList.add('off');
+    timers = []; slowLeft = 0; g.idle = g.mishaps = 0; g.state = 'playing'; choice = null; cards.classList.add('off');
     g.reset();
     hud.classList.remove('off'); pads.forEach((p) => p.classList.remove('off')); if (!everPressed) hand.classList.remove('off');
   }
@@ -175,9 +182,9 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
   function step(real) {
     if (slowLeft > 0) { slowLeft -= real; real *= slow; }
     const dt = real;
-    if (choice && (choice.left -= dt) <= 0) take(Math.floor(Math.random() * choice.n));
-    if (choice) { shake = 0; return; } // the game waits while a card is chosen
+    if (choice) { choice.age += dt; shake = 0; return; } // the game waits until a card is chosen
     g.t += dt; g.idle = keys.some((k) => g.held[k]) ? 0 : g.idle + dt; // a resting thumb is still playing
+    if (g.playing && g.idle > 5 && hand.classList.contains('off')) hand.classList.remove('off'); // "your turn!"
     for (const t of [...timers]) if ((t.left -= dt) <= 0) { timers.splice(timers.indexOf(t), 1); t.fn(); }
     g.update(dt);
     if (g.playing) music_(dt);
@@ -196,10 +203,11 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     picture.stats?.end();
   }
 
-  // for scripts/check.mjs: run the game without waiting for real time
+  // for scripts/check.mjs: run the game without waiting for real time (cards get picked at random)
   window.__game = {
     g, begin, down, up, keys, key: sides.at(-1).key,
-    advance(sec) { for (let i = 0; i < sec * 60 && g.state !== 'won'; i++) step(1 / 60); },
+    pick(i) { if (choice) take(i % choice.n); },
+    advance(sec) { for (let i = 0; i < sec * 60 && g.state !== 'won'; i++) { if (choice?.age > 0.5) take(Math.floor(Math.random() * choice.n)); step(1 / 60); } },
   };
   return g;
 }

@@ -24,6 +24,7 @@ Add `?fps` to the URL to show a tiny FPS / draw-call counter.
 | 💡 **FRONT** | headlight on/off |
 | 🪑 **SEATS** | passenger lights on/off |
 | 🚆 / 🧑‍✈️ camera button (left) | swap between the driver's cab view and the outside chase view (remembered) |
+| 📯 **horn** | chases animals off the track |
 | 🚏 camera strip | (at stations) cab · platform view · inside the carriage |
 | 🚩 **LET'S GO!** | depart (orange = some friends still waiting, green = everyone aboard) |
 
@@ -31,7 +32,9 @@ Add `?fps` to the URL to show a tiny FPS / draw-call counter.
 1. **Lights** – 3 dark tunnels. Turn the headlight *and* passenger lights on before you enter; turn them off again in daylight for a bonus. Passengers' faces go 😊 → 😢 if it's dark and you forgot.
 2. **Speed limits** – road signs change the limit (🐢20 / 🐇40 / 🚀60). The speedometer shows a green band = "just right", yellow = too slow, red = too fast. Match the band.
 3. **Stations** – 3 stations. The train auto-slows; tap STOP at the green beacon. Passengers walk on and fill the 24 seats (counter at the top). Use the camera strip to watch them board.
-4. **Score + stars** – 1000 points max (speed 300 · lights 270 · stops 240 · friends 150 · comfort 40). ⭐ at 0, ⭐⭐ at 600, ⭐⭐⭐ at 850. Best score is saved in `localStorage`. Nothing is ever "game over".
+4. **A new line every trip** – stations, tunnels, bridge, village, bends, hills and signs are dealt anew when the page loads (AGAIN reloads it).
+5. **Mishaps** – animals wander onto the rails: horn, or BONK. Stay in the red too long and the train hops off the rails, brakes and scares everybody. Nothing drives by itself.
+6. **Score + stars** – 1000 points max (speed 300 · lights 270 · stops 240 · friends 150 · comfort 40). ⭐ at 0, ⭐⭐ at 600, ⭐⭐⭐ at 850. Best score is saved in `localStorage`. Nothing is ever "game over".
 
 ## Performance notes (iPad-friendly by design)
 * ≈ 35–70 draw calls and ≈ 55–60k triangles per frame (measured in real Chrome via DevTools: ~0.6 ms/frame on a desktop GPU at 2× pixel ratio – lots of headroom; only the iPad itself can confirm 60 fps, so open it with `?fps` there).
@@ -42,8 +45,9 @@ Add `?fps` to the URL to show a tiny FPS / draw-call counter.
 ## Project layout
 ```
 src/main.js        game loop, state machine (menu → playing → station → finish → results), camera rig, rules
-src/route.js       all tuning: route length, stations, speed zones, tunnels, speed steps
-src/bend.js        curves + hills: bends every vertex onto the track at draw time (game logic stays straight)
+src/route.js       makes up the line: route length, curves, hills, stations, speed zones, tunnels, speed steps
+src/animals.js     animals on the line
+src/bend.js        bends every vertex onto the track at draw time (game logic stays straight)
 src/world.js       sky, ground, track, bridge, tunnels, stations, signs, trees, hills, village
 src/train.js       locomotive, carriages, wheels, headlight + passenger-light logic
 src/cab.js         cab interior (desk, levers, switches, dial, horn cord) + animated driver (two-bone IK arms)

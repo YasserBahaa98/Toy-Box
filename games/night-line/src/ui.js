@@ -9,7 +9,7 @@ const el = {
   seatBox: $('seatBox'), seatNum: $('seatNum'), pips: $('pips'),
   face: $('face'), comfortFill: $('comfortFill'), mute: $('btnMute'),
   camStrip: $('camStrip'), dash: $('dash'), view: $('btnView'), pip: $('pip'),
-  slow: $('btnSlow'), go: $('btnGo'), leave: $('btnLeave'), head: $('btnHead'), cabin: $('btnCabin'),
+  slow: $('btnSlow'), horn: $('btnHorn'), go: $('btnGo'), leave: $('btnLeave'), head: $('btnHead'), cabin: $('btnCabin'),
   gauge: $('gauge'), needle: $('needle'), bandSlow: $('bandSlow'), bandGood: $('bandGood'), bandFast: $('bandFast'),
   limitSign: $('limitSign'), limitIcon: $('limitIcon'), limitNum: $('limitNum'),
   menu: $('menu'), play: $('btnPlay'), best: $('best'),
@@ -95,6 +95,8 @@ export function setComfort(c) {
 export function setLights(head, cabin) { toggle(el.head, 'on', head); toggle(el.cabin, 'on', cabin); }
 export function hintLights(head, cabin) { toggle(el.head, 'hint', head); toggle(el.cabin, 'hint', cabin); }
 
+export function hintHorn(on) { toggle(el.horn, 'hint', on); }
+
 export function setSlowMode(mode) { // 'slow' | 'stop' | 'now' | 'off'
   const stop = mode === 'stop' || mode === 'now';
   if (cache.slowMode !== (stop ? 'stop' : 'slow')) {
@@ -178,14 +180,14 @@ export function bind(h) {
   hold(el.go, () => h.goDown(), () => h.goUp());
   hold(el.slow, () => h.slowDown(), () => h.slowUp());
   press(el.leave, () => h.leave());
-  press(el.view, () => h.swapView());
+  press(el.view, () => h.swapView()); press(el.horn, () => h.horn());
   // keyboard (desktop): hold Up/W to go, Down/S to brake, H headlight, L seat lights
   const keys = { ArrowUp: ['goDown', 'goUp', el.go], KeyW: ['goDown', 'goUp', el.go], ArrowDown: ['slowDown', 'slowUp', el.slow], KeyS: ['slowDown', 'slowUp', el.slow] };
   addEventListener('keydown', (e) => {
     const k = keys[e.code];
     if (k) { e.preventDefault(); if (!e.repeat) { k[2].classList.add('held'); h[k[0]](); } return; }
     if (e.repeat) return;
-    if (e.code === 'KeyH') h.head(); else if (e.code === 'KeyL') h.cabinLights(); else if (e.code === 'KeyC') h.swapView();
+    if (e.code === 'KeyH') h.head(); else if (e.code === 'Space') h.horn(); else if (e.code === 'KeyL') h.cabinLights(); else if (e.code === 'KeyC') h.swapView();
   });
   addEventListener('keyup', (e) => { const k = keys[e.code]; if (k) { k[2].classList.remove('held'); h[k[1]](); } });
   releaseAll = () => { h.goUp(); h.slowUp(); lets.forEach((f) => f()); };

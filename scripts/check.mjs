@@ -1,7 +1,7 @@
 // Opens every game in a real browser and fails if one is broken. Run by `npm run check` and before every deploy.
 //   node scripts/check.mjs [game ids...] [--thumbs] [--shots DIR]
 // For each game, at phone and tablet size: no errors, starts from its play button, home button reachable, buttons
-// on screen, drawing work within budget. Games on shared/engine.js are also played to the end, twice.
+// on screen, drawing work within budget. Games on shared/engine.js are also played to the end, twice, and must not win when nobody touches them.
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { availableParallelism } from 'node:os';
@@ -24,6 +24,21 @@ const spy = () => {
   window.requestAnimationFrame = (cb) => raf((t) => { s.calls = s.tris = 0; const t0 = performance.now(); cb(t); if (!s.calls) return; s.ms.push(performance.now() - t0); s.maxCalls = Math.max(s.maxCalls, s.calls); s.maxTris = Math.max(s.maxTris, s.tris); });
 };
 
+// six seconds of clumsy but eager playing: random buttons, wild swipes, some long presses
+const player = () => {
+  window.__play = (sec) => {
+    const g = __game.g, f = g.finger, any = () => Math.random() * 1.7 - 0.85, keys = __game.keys;
+    for (let t = 0; t < sec && g.state !== 'won'; t += 1.5) {
+      const key = keys[Math.floor(Math.random() * keys.length)], long = Math.random() < 0.6;
+      if (key === 'drag') Object.assign(f, { on: true, x: any(), y: any() });
+      __game.down(key);
+      for (let k = 0; k < (long ? 7 : 3); k++) { if (f.on) { f.x = Math.max(-0.95, Math.min(0.95, f.x + any() * 0.4)); f.y = Math.max(-0.95, Math.min(0.95, f.y + any() * 0.4)); } __game.advance(0.17); }
+      f.on = false; __game.up(key); __game.advance(long ? 0.3 : 1);
+    }
+    return g.state;
+  };
+};
+
 const PORT = Number(process.env.PORT ?? 4199); // set PORT to run two checks side by side
 const server = await preview({ preview: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
 const base = `http://127.0.0.1:${PORT}/`;
@@ -36,7 +51,7 @@ async function open(path, [width, height], where, opts = {}) {
   page.on('pageerror', (e) => bad(where, e.stack?.split('\n').slice(0, 3).join(' ') || e.message));
   page.on('console', (m) => { if (m.type() === 'error') bad(where, m.text()); });
   page.on('response', (r) => { if (r.status() >= 400) bad(where, `${r.status()} ${r.url()}`); });
-  await page.addInitScript(spy); await page.goto(base + path); return page;
+  await page.addInitScript(spy); await page.addInitScript(player); await page.goto(base + path); return page;
 }
 const shot = async (page, name) => { if (shotsAt) { mkdirSync(shotsAt, { recursive: true }); await page.screenshot({ path: `${shotsAt}/${name}.png` }); } };
 // real taps on a loaded software renderer can be slow, so press the button directly
@@ -60,10 +75,11 @@ async function checkGame(id, screen, size) {
       });
       ui.forEach((u) => bad(where, u));
       if (engine) {
+        if (screen === 'tablet' && (await page.evaluate(() => { __game.advance(100); return __game.g.state; })) === 'won') bad(where, 'it wins by itself: nobody touched it for 100 s');
         for (let round = 0; round < (screen === 'phone' ? 2 : 1); round++) {
           let t = 0, state;
           for (; t < 260; t += 6) {
-            state = await page.evaluate(() => { const g = __game.g; for (let i = 0; i < 2; i++) { const key = __game.keys[Math.floor(Math.random() * __game.keys.length)]; const f = g.finger, any = () => Math.random() * 1.7 - 0.85; if (Math.random() < 0.6) { if (key === 'drag') Object.assign(f, { on: true, x: any(), y: any() }); __game.down(key); } for (let k = 0; k < 8; k++) { if (f.on) { f.x += any() * 0.3; f.y += any() * 0.3; } __game.advance(0.2); } f.on = false; __game.up(key); __game.advance(1.4); } return g.state; });
+            state = await page.evaluate(() => __play(6));
             if (state === 'won') break;
             await page.waitForTimeout(60); // draw a few real frames along the way
             if (round === 0 && (t === 12 || t === 30 || t === 48)) await shot(page, `${id}-${screen}-${t}s`);
@@ -83,7 +99,7 @@ async function checkGame(id, screen, size) {
 async function measure(id) {
   const info = JSON.parse(readFileSync(`games/${id}/game.json`)), where = `${id} (speed)`, page = await open(`games/${id}/`, SCREENS.phone, where);
   await page.waitForSelector('#home-btn'); await play(page, info.play ?? '.title .play');
-  await page.evaluate(() => { if (window.__game) { __game.advance(14); __game.down(__game.key); } }); await page.waitForTimeout(info.play ? 3000 : 300);
+  await page.evaluate(() => { if (window.__game) { __play(24); __game.down(__game.key); } }); await page.waitForTimeout(info.play ? 3000 : 300);
   const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWDOWN });
   await page.evaluate(() => { Object.assign(__draw, { maxCalls: 0, maxTris: 0 }); __draw.ms.length = 0; }); await page.waitForTimeout(2500);
   const d = await page.evaluate(() => ({ calls: __draw.maxCalls, tris: Math.round(__draw.maxTris), ms: __draw.ms.slice().sort((a, b) => a - b)[__draw.ms.length >> 1] ?? 0 }));
@@ -95,8 +111,8 @@ async function measure(id) {
 
 async function thumb(id) {
   const info = JSON.parse(readFileSync(`games/${id}/game.json`)), page = await open(`games/${id}/`, [768, 480], id, { deviceScaleFactor: 0.625, isMobile: false });
-  await page.waitForSelector('#home-btn'); await page.waitForTimeout(600); await play(page, info.play ?? '.title .play');
-  await page.evaluate((sec) => { if (window.__game) { __game.advance(sec); __game.down(__game.key); __game.advance(0.8); } }, info.thumbAt ?? 6);
+  await page.waitForSelector('#home-btn'); await page.waitForTimeout(600); if (info.play) await play(page, info.play); // the others show a demo behind the title
+  await page.evaluate((sec) => { if (window.__game) __game.advance(sec); }, info.thumbAt ?? 6);
   if (!(await page.evaluate(() => !!window.__game))) await page.waitForTimeout((info.thumbAt ?? 6) * 1000);
   await page.addStyleTag({ content: 'body > :not(canvas) { visibility: hidden !important; } body > :not(canvas) * { visibility: hidden !important; }' }); await page.waitForTimeout(250);
   writeFileSync(`games/${id}/thumb.jpg`, await page.screenshot({ type: 'jpeg', quality: 74 })); await page.close(); console.log(`games/${id}/thumb.jpg`);

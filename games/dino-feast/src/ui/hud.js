@@ -98,6 +98,9 @@ export class Hud {
     }
   }
 
+  /** Now! A stunt would fool him. */
+  stuntHint(on) { if (on !== this.stuntOn) { this.stuntOn = on; this.stuntBtn.classList.toggle('now', on); } }
+
   stuntCooling(sec) {
     this.stuntBtn.classList.add('cooling');
     clearTimeout(this.stuntTimer);
