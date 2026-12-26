@@ -91,11 +91,14 @@ export const sfx = {
   brakeRelease() { noise({ d: 0.45, v: 0.13, f: 3600, f2: 1600, q: 0.7 }); }, // "pssshh"
 };
 
+// only tell the sound engine when something really changed
+const sent = new Map();
+function glide(param, value, time, step) { const was = sent.get(param); if (was !== undefined && (value === was || (value !== 0 && Math.abs(value - was) < step))) return; sent.set(param, value); param.setTargetAtTime(value, ctx.currentTime, time); }
+
 // called every frame: hiss = brake held (0..1), squeal = how hard the wheels are biting (0..1)
 export function setBrake(hiss, squeal) {
   if (!ctx) return;
-  hissGain.gain.setTargetAtTime(hiss * 0.07, ctx.currentTime, hiss > 0 ? 0.04 : 0.12);
-  squealGain.gain.setTargetAtTime(squeal * 0.03, ctx.currentTime, 0.08);
+  glide(hissGain.gain, hiss * 0.07, hiss > 0 ? 0.04 : 0.12, 0.002); glide(squealGain.gain, squeal * 0.03, 0.08, 0.002);
 }
 
 function chuff(strength) {
@@ -112,8 +115,7 @@ export function tick(dt, v, darkness) {
   if (!ctx || ctx.state !== 'running') return -1;
   dark = darkness;
   const sp = Math.min(1, v / 36);
-  rumbleGain.gain.setTargetAtTime(0.04 + sp * 0.26, ctx.currentTime, 0.15);
-  rumbleFilter.frequency.setTargetAtTime(110 + sp * 260 + dark * -30, ctx.currentTime, 0.2);
+  glide(rumbleGain.gain, 0.04 + sp * 0.26, 0.15, 0.004); glide(rumbleFilter.frequency, 110 + sp * 260 + dark * -30, 0.2, 4);
 
   let chuffs = 0;
   if (v > 0.4) {

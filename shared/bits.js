@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { round } from './geo.js';
 import { rand, pick } from './math.js';
 
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -7,32 +8,32 @@ const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion
 // allocated while playing; when a pool is full the oldest bit is reused.
 class Pool {
   constructor(scene, geo, mat, n) {
-    this.n = n; this.at = 0; this.p = Array.from({ length: n }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, vr: 0, s: 1, max: 1, g: 0, grow: 0, floor: 0 }));
+    this.n = n; this.at = 0; this.p = Array.from({ length: n }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, vr: 0, s: 1, max: 1, g: 0, grow: 0, floor: 0, c: new THREE.Color() }));
     this.mesh = new THREE.InstancedMesh(geo, mat, n); this.mesh.frustumCulled = false;
-    for (let i = 0; i < n; i++) { this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mesh.setColorAt(i, C.set(0xffffff)); }
+    this.mesh.setColorAt(0, C.set(0xffffff)); this.mesh.count = 0; for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor]) a.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
   }
   add(o, color) {
     const i = this.at; this.at = (i + 1) % this.n;
-    Object.assign(this.p[i], o); this.p[i].max = o.life;
-    this.mesh.setColorAt(i, C.set(color)); this.mesh.instanceColor.needsUpdate = true;
+    Object.assign(this.p[i], o); this.p[i].max = o.life; this.p[i].c.set(color);
   }
   update(dt) {
-    let any = false;
+    let n = 0; // only the live ones are drawn
     for (let i = 0; i < this.n; i++) {
-      const b = this.p[i]; if (b.life <= 0) continue; any = true;
+      const b = this.p[i]; if (b.life <= 0) continue;
       b.life -= dt; b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r += b.vr * dt;
       if (b.g > 0 && b.y < b.floor) { b.y = b.floor; b.vy *= -0.45; b.vx *= 0.7; b.vz *= 0.7; b.vr *= 0.6; }
       const k = Math.max(0, b.life / b.max), s = b.grow ? b.s * (1 + (1 - k) * b.grow) * Math.min(1, k * 2.5) : b.s * Math.min(1, k * 3);
-      this.mesh.setMatrixAt(i, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.r, b.r * 0.7, 0)), S.setScalar(s)));
+      this.mesh.setColorAt(n, b.c); this.mesh.setMatrixAt(n++, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set(b.r, b.r * 0.7, 0)), S.setScalar(s)));
     }
-    this.mesh.visible = any; if (any) this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = n; this.mesh.visible = n > 0; if (!n) return;
+    const m = this.mesh.instanceMatrix, c = this.mesh.instanceColor; m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true;
   }
 }
 
 export function makeBits(scene, { chips = 170, puffs = 70 } = {}) {
   const chip = new Pool(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), chips);
-  const puff = new Pool(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.85 }), puffs);
+  const puff = new Pool(scene, round(1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.85 }), puffs);
   return {
     /** Chips that fly out, bounce and vanish. */
     burst(p, colors, { n = 12, speed = 7, up = 6, size = 0.3, life = 1.1, vx = 0, vz = 0, floor = 0.1, g = 20 } = {}) {

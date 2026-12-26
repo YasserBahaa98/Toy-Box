@@ -16,8 +16,8 @@ const { scene, sfx } = g, bits = makeBits(scene), tumbler = makeTumbler(), motor
 // ---------------------------------------------------------------- world
 ground(scene, 0x8fdc6a, 700, 1400).position.z = 450;
 const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 1300).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xe9c58f })); road.position.set(0, 0.03, 450); scene.add(road);
-scatter(scene, join([bx(0.5, 0.05, 3, 0, 0.06, 0, 0xfff6e0)]), 130, (i) => ({ x: 0, z: -80 + i * 9, ry: 0 }));
-scatter(scene, join([bx(0.4, 0.5, 2.6, 0, 0.25, 0, 0xffffff)]), 360, (i) => ({ x: i % 2 ? 6.9 : -6.9, z: -60 + (i >> 1) * 6, ry: 0, color: (i >> 1) % 2 ? 0xff5a4d : 0xffffff }));
+scatter(scene, join([bx(0.5, 0.05, 3, 0, 0.06, 0, 0xfff6e0)]), 130, (i) => ({ x: 0, z: -80 + i * 9, ry: 0 }), vcMat, { axis: 'z', n: 7 });
+scatter(scene, join([bx(0.4, 0.5, 2.6, 0, 0.25, 0, 0xffffff)]), 360, (i) => ({ x: i % 2 ? 6.9 : -6.9, z: -60 + (i >> 1) * 6, ry: 0, color: (i >> 1) % 2 ? 0xff5a4d : 0xffffff }), vcMat, { axis: 'z', n: 9 });
 const LONG = { axis: 'z', n: 7 };
 const side = (i, a, b) => (i % 2 ? 1 : -1) * rand(a, b);
 scatter(scene, GEO.tree(), 90, (i) => ({ x: side(i, 11, 60), z: rand(-40, END + 130), s: rand(1.2, 2.2) }), vcMat, LONG);
@@ -56,10 +56,10 @@ const crate = (c, d) => () => join([bx(1.5, 1.5, 1.5, 0, 0, 0, c), bx(1.56, 0.22
 const KIND = {
   crate: { geo: crate(0xf2b35b, 0xb9772f), r: 0.75, bits: [0xf2b35b, 0xb9772f], snd: 'crash' },
   gift: { geo: () => join([bx(1.5, 1.5, 1.5, 0, 0, 0, 0x9b5de5), bx(1.54, 1.54, 0.3, 0, 0, 0, 0xffe14d), bx(0.3, 1.54, 1.54, 0, 0, 0, 0xffe14d), blob(0.25, 0.85, 0, 0.3, 0.18, 0.18, 0xffe14d), blob(-0.25, 0.85, 0, 0.3, 0.18, 0.18, 0xffe14d)]), r: 0.75, bits: [0xff5f8f, 0xffe14d, 0x6fd3ff, 0x8ee36b], snd: 'pop' },
-  melon: { geo: () => join([blob(0, 0, 0, 0.8, 0.75, 0.8, 0x2fa84f, 3), ...[0, 1, 2, 3].map((i) => { const t = new THREE.TorusGeometry(0.785, 0.06, 5, 20); t.scale(1, 0.94, 1); t.rotateY(i * 0.785); return paint(t, 0x9be36b); })]), r: 0.75, bits: [0xff4d5e, 0xff6b78, 0x2fa84f, 0x33313f], snd: 'squish' },
+  melon: { geo: () => join([blob(0, 0, 0, 0.8, 0.75, 0.8, 0x2fa84f, 2), ...[0, 1, 2, 3].map((i) => { const t = new THREE.TorusGeometry(0.785, 0.06, 5, 20); t.scale(1, 0.94, 1); t.rotateY(i * 0.785); return paint(t, 0x9be36b); })]), r: 0.75, bits: [0xff4d5e, 0xff6b78, 0x2fa84f, 0x33313f], snd: 'squish' },
   can: { geo: () => join([cylY(0.55, 0.55, 1.3, 14, 0, 0, 0, 0x33b5e5), cylY(0.57, 0.57, 0.4, 14, 0, 0, 0, 0xffffff), cylY(0.5, 0.5, 1.4, 14, 0, 0, 0, 0xd5dae5)]), r: 0.65, bits: [0x33b5e5, 0xffffff, 0xd5dae5], snd: 'knock' },
   pin: { geo: () => join([blob(0, -0.3, 0, 0.48, 0.8, 0.48, 0xffffff, 2), blob(0, 0.72, 0, 0.3, 0.36, 0.3, 0xffffff, 2), cylY(0.3, 0.34, 0.16, 12, 0, 0.36, 0, 0xff3d3d)]), r: 1.1, bits: [0xffffff, 0xff3d3d], snd: 'knock' },
-  jelly: { geo: () => join([blob(0, -0.2, 0, 1.3, 1.1, 1.3, 0xff5fb0, 3), blob(0.4, 0.3, 0.7, 0.2, 0.2, 0.2, 0xffd0ea, 1), blob(0, 1, 0, 0.3, 0.3, 0.3, 0xff3d3d, 2)]), r: 1.1, bits: [0xff5fb0, 0xff8fcb], snd: 'boing' },
+  jelly: { geo: () => join([blob(0, -0.2, 0, 1.3, 1.1, 1.3, 0xff5fb0, 2), blob(0.4, 0.3, 0.7, 0.2, 0.2, 0.2, 0xffd0ea, 1), blob(0, 1, 0, 0.3, 0.3, 0.3, 0xff3d3d, 2)]), r: 1.1, bits: [0xff5fb0, 0xff8fcb], snd: 'boing' },
   snowman: { geo: () => join([blob(0, -1, 0, 1.1, 1, 1.1, 0xffffff, 2), blob(0, 0.45, 0, 0.8, 0.75, 0.8, 0xffffff, 2), blob(0, 1.5, 0, 0.58, 0.55, 0.58, 0xffffff, 2), blob(0.2, 1.62, -0.52, 0.08, 0.08, 0.06, 0x2b2540), blob(-0.2, 1.62, -0.52, 0.08, 0.08, 0.06, 0x2b2540), blob(0, 1.47, -0.75, 0.09, 0.09, 0.32, 0xff8a2b), cylY(0.65, 0.65, 0.1, 14, 0, 1.95, 0, 0x4a3f6b), cylY(0.4, 0.4, 0.6, 14, 0, 2.25, 0, 0x4a3f6b)]), r: 1.9, bits: [0xffffff, 0xeaf6ff], snd: 'crash' },
   donut: { geo: () => { const t = new THREE.TorusGeometry(0.75, 0.42, 9, 18).rotateX(Math.PI / 2), i = new THREE.TorusGeometry(0.75, 0.43, 9, 18).rotateX(Math.PI / 2); i.scale(1, 0.8, 1); i.translate(0, 0.12, 0); return join([paint(t, 0xe0a35c), paint(i, pick([0xff7ab8, 0x8a5636]))]); }, r: 0.42, bits: [0xe0a35c, 0xff7ab8, 0xffe14d], snd: 'squish' },
 };
@@ -81,7 +81,7 @@ const SETS = [
 ];
 
 // ---------------------------------------------------------------- round
-let z, x, y, vy, speed, size, sizeTo, smashed, air, airTime, flips, wobble, finale, fans = [];
+let z, x, y, vy, speed, size, sizeTo, smashed, air, airTime, flips, wobble, finale, pitch = 0, fans = [];
 g.reset = () => {
   clearGroup(props); tumbler.clear(); items = []; for (const k of Object.values(KIND)) k.crowd.clear(); finale = false;
   z = 0; x = 0; y = 0; vy = 0; speed = 12; size = 1; sizeTo = 1; smashed = 0; air = false; wobble = 0;
@@ -94,7 +94,7 @@ g.reset = () => {
     SETS[k](rand(-3, 3), d, 1 + (d / END) * 0.75);
   }
   for (let r = 0; r < 5; r++) for (let i = 0; i < 7; i++) add((r + i) % 2 ? 'gift' : 'crate', (i - 3) * 1.95, 0.75 + r * 1.5, END, 1.25);
-  fans = ['bear', 'bunny', 'frog', 'lion', 'pig', 'panda'].map((k, i) => { const a = makeAnimal(k, 2); a.root.position.set((i % 2 ? 1 : -1) * (5.6 + (i >> 1) * 3.4), 0, END + 10 - (i >> 1) * 3); a.root.rotation.y = i % 2 ? -0.2 : 0.4; a.mood = 1; const h = makeHat('party'); h.position.y = 0.5; a.head.add(h); props.add(a.root); return a; });
+  fans = ['bear', 'bunny', 'frog', 'lion', 'pig', 'panda'].map((k, i) => { const a = makeAnimal(k, 2); a.root.position.set((i % 2 ? 1 : -1) * (6.5 + (i >> 1) * 3), 0, END + 17 - (i >> 1) * 2); a.root.rotation.y = i % 2 ? -0.35 : 0.35; a.mood = 1; const h = makeHat('party'); h.position.y = 0.5; a.head.add(h); props.add(a.root); return a; });
   g.count('💥', 0); g.progress(0, '🚚'); place(0, true);
 };
 
@@ -143,7 +143,12 @@ g.update = (dt) => {
     airTime += dt; vy -= G * dt; y += vy * dt;
     if (y <= 0) { y = 0; air = false; wobble = 0.8; sfx.crash(1.3); g.shake(0.7); bits.puff(truck.position, 0xe9d3ac, { n: 14, speed: 6, up: 3, size: 0.8 }); }
   }
-  tilt.rotation.x = air ? -0.3 * (1 - airTime / air.total) - flips * Math.PI * 2 * clamp(airTime / air.total, 0, 1) : ramp !== undefined ? -Math.atan(RAMP_H / RAMP_LEN) : (turbo ? -0.1 : 0) + Math.sin(g.t * 17) * 0.012;
+  if (!air) { // each axle follows the ground, so the truck climbs onto the ramp instead of diving into it
+    const half = 1.45 * size, top = (at) => { const r = RAMPS.find((q) => at >= q && at < q + RAMP_LEN + 3); return r === undefined ? 0 : (Math.min(at - r, RAMP_LEN) / RAMP_LEN) * RAMP_H; }, front = top(z + half), back = top(z - half);
+    if (ramp !== undefined || front > 0) y = Math.max(y, (front + back) / 2);
+    pitch = damp(pitch, -Math.atan2(front - back, half * 2) - (turbo && !front ? 0.1 : 0), 14, dt);
+  } else pitch = damp(pitch, -0.3 * (1 - airTime / air.total), 14, dt);
+  tilt.rotation.x = pitch - (air ? flips * Math.PI * 2 * clamp(airTime / air.total, 0, 1) : 0) + Math.sin(g.t * 17) * 0.012;
   tilt.position.y = air && flips ? Math.sin(clamp(airTime / air.total, 0, 1) * Math.PI) * 1.5 : 0;
   tilt.rotation.z = -dx * 0.02; truck.rotation.y = dx * 0.025;
   wheels.forEach((w) => { w.rotation.x += (speed / (0.95 * size)) * dt; });

@@ -41,15 +41,18 @@ class Pool {
     this.pos.fill(0, 0); for (let i = 0; i < n; i++) this.pos[i * 3 + 1] = -999;
   }
   emit(x, y, z, vx, vy, vz, life, s0, s1) {
+    this.points.visible = true;
     const i = this.next; this.next = (this.next + 1) % this.n;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
     this.life[i] = life; this.max[i] = life; this.s0[i] = s0; this.s1[i] = s1;
   }
   update(dt) {
+    if (!this.points.visible) return;
+    let alive = 0;
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] <= 0) { this.alpha[i] = 0; this.size[i] = 0; continue; }
-      this.life[i] -= dt;
+      this.life[i] -= dt; alive++;
       const t = 1 - Math.max(0, this.life[i]) / this.max[i];
       const k = Math.exp(-this.drag * dt);
       this.vel[i * 3] *= k; this.vel[i * 3 + 2] *= k; this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * k + this.gravity * dt;
@@ -57,6 +60,7 @@ class Pool {
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
       this.alpha[i] = (1 - t) * (1 - t) * (t < 0.1 ? t * 10 : 1);
     }
+    if (!alive) this.points.visible = false;
     const g = this.points.geometry;
     g.attributes.position.needsUpdate = true; g.attributes.aSize.needsUpdate = true; g.attributes.aAlpha.needsUpdate = true;
   }

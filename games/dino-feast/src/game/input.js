@@ -12,6 +12,8 @@ const KEYS = {
   KeyX: 'stunt', ShiftLeft: 'stunt',
 };
 
+const SLIDES = ['left', 'right', 'fly', 'down'];
+
 export class Input {
   constructor(root) {
     this.held = { left: false, right: false, fly: false, down: false, feed: false, catch: false, stunt: false };
@@ -19,6 +21,8 @@ export class Input {
     this.pointers = new Map(); // pointerId -> button name
     this.listeners = [];
     this.enabled = false;
+    this.idle = 0; // seconds since anyone touched a button
+    window.addEventListener('resize', () => { this.rects = null; });
 
     root.querySelectorAll('[data-btn]').forEach((el) => {
       const name = el.dataset.btn;
@@ -29,6 +33,20 @@ export class Input {
         this.pointers.set(e.pointerId, { name, el });
         this.press(name);
         el.classList.add('down');
+      });
+      // a thumb that slides from one arrow to the other presses the other one
+      el.addEventListener('pointermove', (e) => {
+        const p = this.pointers.get(e.pointerId);
+        if (!p || !SLIDES.includes(p.name)) return;
+        const to = this.boxes().find((b) => e.clientX > b.l && e.clientX < b.r && e.clientY > b.t && e.clientY < b.b);
+        if (!to || to.name === p.name) return;
+        p.el.classList.remove('down');
+        const old = p.name;
+        p.name = to.name;
+        p.el = to.el;
+        if (![...this.pointers.values()].some((q) => q.name === old)) this.held[old] = false;
+        this.press(p.name);
+        p.el.classList.add('down');
       });
       const up = (e) => {
         const p = this.pointers.get(e.pointerId);
@@ -58,7 +76,15 @@ export class Input {
     window.addEventListener('blur', () => this.releaseAll());
   }
 
+  boxes() {
+    return (this.rects ??= [...document.querySelectorAll('#controls [data-btn]')].filter((el) => SLIDES.includes(el.dataset.btn)).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, name: el.dataset.btn, l: r.left, r: r.right, t: r.top, b: r.bottom };
+    }));
+  }
+
   press(name) {
+    this.idle = 0;
     this.held[name] = true;
     this.taps.add(name);
     for (const fn of this.listeners) fn(name);

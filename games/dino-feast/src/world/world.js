@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { round, mergeGeometries, mergeVertices } from '../../../../shared/geo.js';
 import { lerp, smoothstep, rand } from '../util/math.js';
 
 export const PLAY_RADIUS = 105; // Lucky can't go past this
@@ -72,25 +72,18 @@ const GROUND_COLORS = {
 };
 
 function islandHeight(isl, x, z) {
-  const dx = x - isl.x, dz = z - isl.z;
-  const dist = Math.hypot(dx, dz);
-  const d = dist / isl.r;
-  if (d > 1.15) return -Infinity;
-  const t = smoothstep(0.45, 1.05, d);
-  const [p1, p2, f1, f2] = isl.bump;
-  const bumps = Math.sin(x * f1 + p1) * Math.cos(z * f2 + p2) * 0.6;
-  let y = lerp(isl.h + bumps, -1.4, t);
-  if (isl.volcano) {
-    const v = isl.volcano;
-    const k = Math.max(0, 1 - dist / v.r);
-    let cone = v.h * Math.pow(k, 1.25);
-    if (dist < 3.2) cone -= (3.2 - dist) * 1.6; // crater
-    y += cone;
+  const dx = x - isl.x, dz = z - isl.z, reach = isl.r * 1.15, d2 = dx * dx + dz * dz;
+  if (d2 > reach * reach) return -Infinity;
+  const dist = Math.sqrt(d2), b = isl.bump;
+  let y = lerp(isl.h + Math.sin(x * b[2] + b[0]) * Math.cos(z * b[3] + b[1]) * 0.6, -1.4, smoothstep(0.45, 1.05, dist / isl.r));
+  const v = isl.volcano, pk = isl.peak;
+  if (v && dist < v.r) {
+    y += v.h * Math.pow(1 - dist / v.r, 1.25);
+    if (dist < 3.2) y -= (3.2 - dist) * 1.6; // crater
   }
-  if (isl.peak) {
+  if (pk) {
     // a rounded snowy hill, off to one side so the flat part stays free for dinosaurs
-    const pk = isl.peak;
-    const k = Math.max(0, 1 - Math.hypot(x - pk.x, z - pk.z) / pk.r);
+    const px = x - pk.x, pz = z - pk.z, k = Math.max(0, 1 - Math.sqrt(px * px + pz * pz) / pk.r);
     y += pk.h * k * k * (3 - 2 * k);
   }
   return y;
@@ -98,9 +91,13 @@ function islandHeight(isl, x, z) {
 
 function groundAt(x, z) {
   let y = -3;
-  for (const isl of ISLANDS) y = Math.max(y, islandHeight(isl, x, z));
+  for (let i = 0; i < ISLANDS.length; i++) { const h = islandHeight(ISLANDS[i], x, z); if (h > y) y = h; }
   return y;
 }
+
+// How high Lucky and the camera must stay, treetops included: a map worked out once (cells of 1.5 units).
+const CELL = 1.5, HALF = 90, tops = new Float32Array((HALF * 2) ** 2);
+const cellOf = (v) => Math.min(HALF * 2 - 1, Math.max(0, Math.round(v / CELL) + HALF));
 
 export class World {
   constructor(scene) {
@@ -126,12 +123,21 @@ export class World {
     return Math.max(this.heightAt(x, z), 0);
   }
 
+  /** The same, but above the trees too. */
+  clearAt(x, z) {
+    return Math.max(tops[cellOf(z) * HALF * 2 + cellOf(x)], this.floorAt(x, z));
+  }
+
+  addTop(x, z, radius, y) {
+    for (let j = cellOf(z - radius); j <= cellOf(z + radius); j++) for (let i = cellOf(x - radius); i <= cellOf(x + radius); i++) { const k = j * HALF * 2 + i; if (tops[k] < y) tops[k] = y; }
+  }
+
   isLand(x, z) {
     return this.heightAt(x, z) > 0.6;
   }
 
   buildSky() {
-    const geo = new THREE.SphereGeometry(600, 20, 12);
+    const geo = new THREE.SphereGeometry(600, 16, 60);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -141,28 +147,31 @@ export class World {
         mid: { value: new THREE.Color(0x9fdcff) },
         bottom: { value: new THREE.Color(0xd9f3ff) },
       },
-      vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;
-        void main(){ float h = normalize(vPos).y;
+      vertexShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying mediump vec3 vCol;
+        void main(){ float h = normalize(position).y;
           vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : bottom;
-          c = mix(bottom, c, smoothstep(-0.02, 0.12, h));
-          gl_FragColor = vec4(c, 1.0); }`,
+          vCol = pow(mix(bottom, c, smoothstep(-0.02, 0.12, h)), vec3(0.4545));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: 'varying mediump vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }',
     });
     this.sky = new THREE.Mesh(geo, mat);
-    this.sky.renderOrder = -1;
+    this.sky.renderOrder = 90; // last, so only where nothing else is
     this.scene.add(this.sky);
   }
 
   buildWater() {
     const water = new THREE.Mesh(
-      new THREE.CircleGeometry(700, 64).rotateX(-Math.PI / 2),
+      new THREE.CircleGeometry(560, 24).rotateX(-Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: 0x3fc1e8 }),
     );
+    water.renderOrder = 10; // after everything that stands in it
     this.group.add(water);
 
     // white foam rings around each island
-    this.foam = [];
     const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+    this.foam = new THREE.InstancedMesh(new THREE.RingGeometry(0.985, 1.075, 40).rotateX(-Math.PI / 2), foamMat, ISLANDS.length);
+    this.foam.frustumCulled = false; this.foam.renderOrder = 11; this.foamR = [];
+    this.group.add(this.foam);
     for (const isl of ISLANDS) {
       // find the shoreline radius
       let lo = 0, hi = isl.r * 1.2;
@@ -171,11 +180,7 @@ export class World {
         if (islandHeight(isl, isl.x + mid, isl.z) > 0) lo = mid;
         else hi = mid;
       }
-      const ring = new THREE.Mesh(new THREE.RingGeometry(lo - 0.2, lo + 1.3, 48).rotateX(-Math.PI / 2), foamMat);
-      ring.position.set(isl.x, 0.04, isl.z);
-      ring.renderOrder = 1;
-      this.group.add(ring);
-      this.foam.push(ring);
+      this.foamR.push(lo);
     }
   }
 
@@ -264,7 +269,7 @@ export class World {
     const cone = new THREE.ConeGeometry(1, 1, 7);
     const rock = new THREE.DodecahedronGeometry(1, 0);
 
-    const blocked = (x, z, r) => DINO_SPOTS.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < r);
+    const blocked = (x, z, r) => DINO_SPOTS.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < r) || EGG_CLEAR.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 5);
 
     const up = new THREE.Vector3(0, 1, 0);
     const placeQ = (geo, hex, x, y, z, sx, sy, sz, quat) => {
@@ -291,16 +296,18 @@ export class World {
         placeQ(cyl, i % 2 ? 0xa0703f : 0x8f6234, mid.x, mid.y, mid.z, r, len + 0.15, r, quat);
       }
       const top = pt(segs);
+      this.addTop(top.x, top.z, 2.2, top.y + 0.6);
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + rand(-0.2, 0.2);
         const droop = rand(0.35, 0.6);
-        place(ball, i % 2 ? 0x3fae49 : 0x58c45a, top.x + Math.cos(a) * 1.3, top.y + 0.1, top.z + Math.sin(a) * 1.3, 1.6, 0.12, 0.45, 0, -a, -droop);
+        place(ballLow, i % 2 ? 0x3fae49 : 0x58c45a, top.x + Math.cos(a) * 1.3, top.y + 0.1, top.z + Math.sin(a) * 1.3, 1.6, 0.12, 0.45, 0, -a, -droop);
       }
-      for (let i = 0; i < 3; i++) place(ball, 0x6b4a2b, top.x + rand(-0.3, 0.3), top.y - 0.25, top.z + rand(-0.3, 0.3), 0.22, 0.22, 0.22);
+      for (let i = 0; i < 3; i++) place(ballLow, 0x6b4a2b, top.x + rand(-0.3, 0.3), top.y - 0.25, top.z + rand(-0.3, 0.3), 0.22, 0.22, 0.22);
     };
     const roundTree = (x, z) => {
       const y0 = this.heightAt(x, z);
       const h = rand(2.2, 3.4);
+      this.addTop(x, z, 2, y0 + h + 2.7);
       place(cyl, 0x8f6234, x, y0 + h / 2, z, 0.3, h, 0.3);
       const c = Math.random() < 0.5 ? 0x3e9e44 : 0x4cae4a;
       place(ball, c, x, y0 + h + 1.1, z, 1.9, 1.6, 1.9, 0, rand(0, 3), 0);
@@ -337,6 +344,7 @@ export class World {
     const pine = (x, z) => {
       const y0 = this.heightAt(x, z);
       const h = rand(3, 4.5);
+      this.addTop(x, z, 1.4, y0 + 1 + h);
       place(cyl, 0x8f6234, x, y0 + 0.5, z, 0.25, 1, 0.25);
       for (let i = 0; i < 3; i++) {
         const w = (1.6 - i * 0.42) * (h / 4);
@@ -407,7 +415,7 @@ export class World {
       byIsland.get(isl).push(g);
     }
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    for (const list of byIsland.values()) this.group.add(new THREE.Mesh(mergeGeometries(list), mat));
+    for (const list of byIsland.values()) this.group.add(new THREE.Mesh(mergeVertices(mergeGeometries(list), 1e-3), mat));
   }
 
   buildClouds() {
@@ -423,26 +431,13 @@ export class World {
         puffs.push({ x: cx + (i - n / 2) * 3.4 + rand(-1, 1), y: cy + rand(-1, 1.5), z: cz + rand(-2, 2), s, sy: s * 0.75 });
       }
     }
-    const geo = new THREE.IcosahedronGeometry(1, 1);
+    const geo = round(1);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xbfd8ee, emissiveIntensity: 0.55 });
     this.clouds = new THREE.InstancedMesh(geo, mat, puffs.length);
-    this.cloudPuffs = puffs;
-    this.cloudMatrix = new THREE.Matrix4();
-    this.updateClouds(0);
+    const m = new THREE.Matrix4();
+    puffs.forEach((p, i) => this.clouds.setMatrixAt(i, m.makeScale(p.s, p.sy, p.s).setPosition(p.x, p.y, p.z)));
+    this.clouds.frustumCulled = false;
     this.group.add(this.clouds);
-  }
-
-  updateClouds(t) {
-    const m = this.cloudMatrix;
-    const drift = t * 1.2;
-    this.cloudPuffs.forEach((p, i) => {
-      let x = p.x + drift;
-      x = ((x + 220) % 440 + 440) % 440 - 220;
-      m.makeScale(p.s, p.sy, p.s);
-      m.setPosition(x, p.y, p.z);
-      this.clouds.setMatrixAt(i, m);
-    });
-    this.clouds.instanceMatrix.needsUpdate = true;
   }
 
   buildVolcanoFx() {
@@ -453,31 +448,25 @@ export class World {
     lava.position.set(isl.x, top - 1.0, isl.z);
     this.group.add(lava);
 
-    this.smoke = [];
-    const smokeGeo = new THREE.IcosahedronGeometry(1, 1);
-    for (let i = 0; i < 7; i++) {
-      const mat = new THREE.MeshLambertMaterial({ color: 0xd9d4ce, transparent: true, opacity: 0.8, depthWrite: false });
-      const m = new THREE.Mesh(smokeGeo, mat);
-      this.group.add(m);
-      this.smoke.push({ m, t: i / 7 });
-    }
+    this.smoke = new THREE.InstancedMesh(round(1), new THREE.MeshLambertMaterial({ color: 0xd9d4ce, transparent: true, opacity: 0.6, depthWrite: false }), 7);
+    this.smoke.frustumCulled = false;
+    this.group.add(this.smoke);
     this.smokeOrigin = new THREE.Vector3(isl.x, top, isl.z);
   }
 
   update(dt, t) {
-    this.updateClouds(t);
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2);
+    this.clouds.rotation.y = t * 0.008; // the whole sky drifts round, slowly
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2), o = this.smokeOrigin, m = this.m ??= new THREE.Matrix4();
     this.lavaMat.color.setRGB(1, 0.42 + pulse * 0.2, 0.15);
-    for (const s of this.smoke) {
-      s.t = (s.t + dt * 0.12) % 1;
-      const k = s.t;
-      s.m.position.set(this.smokeOrigin.x + Math.sin(k * 6 + s.t) * 1.5 + k * 6, this.smokeOrigin.y + k * 18, this.smokeOrigin.z + k * 3);
-      s.m.scale.setScalar(1.2 + k * 4);
-      s.m.material.opacity = 0.75 * Math.sin(k * Math.PI);
+    for (let i = 0; i < 7; i++) {
+      const k = (i / 7 + t * 0.12) % 1, s = (1.2 + k * 4) * Math.min(1, k * 8, (1 - k) * 4);
+      this.smoke.setMatrixAt(i, m.makeScale(s, s, s).setPosition(o.x + Math.sin(k * 7) * 1.5 + k * 6, o.y + k * 18, o.z + k * 3));
     }
-    for (let i = 0; i < this.foam.length; i++) {
-      const s = 1 + Math.sin(t * 1.4 + i) * 0.025;
-      this.foam[i].scale.set(s, 1, s);
+    this.smoke.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < ISLANDS.length; i++) {
+      const s = this.foamR[i] * (1 + Math.sin(t * 1.4 + i) * 0.025);
+      this.foam.setMatrixAt(i, m.makeScale(s, 1, s).setPosition(ISLANDS[i].x, 0.04, ISLANDS[i].z));
     }
+    this.foam.instanceMatrix.needsUpdate = true;
   }
 }

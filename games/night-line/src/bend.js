@@ -85,7 +85,7 @@ ${arr('nlHa', HILLS.map((h) => h[2]))}
 vec3 nlBend(vec3 p) {
   float d = -p.z;
   int i = 0;
-  for (int k = 1; k < ${SEG.length}; k++) if (d >= nlD[k]) i = k;
+${[16, 8, 4, 2, 1].map((n) => `  if (i + ${n} < ${SEG.length} && d >= nlD[min(i + ${n}, ${SEG.length - 1})]) i += ${n};`).join('\n')}
   float s = d - nlD[i], k = nlK[i], t0 = nlT[i], th = t0 + k * s;
   vec2 c = abs(k) < 1e-9
     ? vec2(nlX[i] + sin(t0) * s, nlZ[i] - cos(t0) * s)

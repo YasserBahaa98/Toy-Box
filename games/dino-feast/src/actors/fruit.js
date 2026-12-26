@@ -89,7 +89,7 @@ export class ThoughtBubble {
     fuse(this.inner, 'basic');
     this.icon = group(this.inner, [0, 0.18, 0.35]);
     this.pips = group(this.inner, [0, -0.6, 0.05]);
-    this.pipMeshes = [];
+    this.pipCount = 0;
     this.scale = 0;
     this.distScale = 1;
     this.group.scale.setScalar(0.0001);
@@ -104,24 +104,24 @@ export class ThoughtBubble {
 
   /** n dots, one per snack still to come. colors (optional) tints each dot, e.g. fruit order. */
   setPips(n, colors = null) {
-    this.pips.clear();
-    this.pipMeshes = [];
+    this.pipCount = n;
     this.pipColors = colors;
-    const gap = colors ? 0.34 : 0.3;
-    for (let i = 0; i < n; i++) {
-      const m = mesh('circle', basic(colors?.[i] ?? 0xff9f1c), { s: colors ? 0.14 : 0.11, p: [(i - (n - 1) / 2) * gap, 0, 0], parent: this.pips });
-      this.pipMeshes.push(m);
-    }
+    this.markEaten(0);
   }
 
   /** Light up pips that are done (green). */
-  markEaten(eatenCount) {
-    this.pipMeshes.forEach((m, i) => {
-      m.material = basic(i < eatenCount ? 0x5cc95c : this.pipColors?.[i] ?? 0xff9f1c);
-    });
+  markEaten(eaten) {
+    const n = this.pipCount, colors = this.pipColors;
+    this.pips.clear();
+    const gap = colors ? 0.34 : 0.3;
+    for (let i = 0; i < n; i++) {
+      mesh('circle', basic(i < eaten ? 0x5cc95c : colors?.[i] ?? 0xff9f1c), { s: colors ? 0.14 : 0.11, p: [(i - (n - 1) / 2) * gap, 0, 0], parent: this.pips });
+    }
+    fuse(this.pips, 'basic');
   }
 
   update(t, camera, worldPos) {
+    this.group.visible = this.scale > 0.01; if (!this.group.visible) return;
     this.group.position.copy(worldPos);
     this.group.quaternion.copy(camera.quaternion);
     const d = camera.position.distanceTo(worldPos);

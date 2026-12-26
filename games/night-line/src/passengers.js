@@ -57,7 +57,7 @@ export function makePassengers(scene, seatsLocal, doorsLocal) {
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   const dummy = new THREE.Object3D();
 
-  let boarding = null; let seatedCount = 0; let platformPhase = 0; let seatCb = null;
+  let boarding = null, any = false; let seatedCount = 0; let platformPhase = 0; let seatCb = null;
   const idsOf = (k) => { let s = 0; for (let j = 0; j < k; j++) s += QUOTA[j]; return Array.from({ length: QUOTA[k] }, (_, n) => s + n); };
 
   function setPose(p, i, happy, t) {
@@ -73,6 +73,7 @@ export function makePassengers(scene, seatsLocal, doorsLocal) {
 
   return {
     get seated() { return seatedCount; },
+    get waiting() { return any && P.some((p) => p.st !== 'hidden' && p.st !== 'seated'); }, // somebody is out on a platform
     reset() { P.forEach((p) => { p.st = 'hidden'; p.pop = 0; }); seatedCount = 0; boarding = null; },
 
     spawnCrowd(k, S) {
@@ -99,7 +100,11 @@ export function makePassengers(scene, seatsLocal, doorsLocal) {
       boarding = null;
     },
 
+    show(on) { for (const m of meshes) m.visible = on && any; },
+    meshes,
+
     update(dt, t, happy, trainZ) {
+      any = P.some((p) => p.st !== 'hidden'); if (!any) return;
       platformPhase += dt;
       if (boarding) {
         boarding.timer -= dt;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, cuteEye, blobShadow, toon, fuse } from '../util/shapes.js';
+import { mesh, group, cuteEye, blobShadow, toon, fuse, snapshot } from '../util/shapes.js';
 import { ease } from '../util/tween.js';
 import { clamp, damp, dampAngle, wrapAngle, rand } from '../util/math.js';
 import { ThoughtBubble } from './fruit.js';
@@ -139,7 +139,7 @@ export class Dino {
       mesh('cone', 0xffffff, { s: [0.06, 0.13, 0.06], p: [sx * 0.24, -0.06, 1.22], r: [Math.PI, 0, 0], parent: head });
       mesh('sphere', 0x2f6b2c, { s: 0.045, p: [sx * 0.16, 0.36, 1.4], parent: head });
       mesh('sphere', BLUSH, { s: [0.14, 0.09, 0.05], p: [sx * 0.6, 0.18, 0.78], r: [0, sx * 0.9, 0], parent: head });
-      this.eyes.push(cuteEye(head, [sx * 0.42, 0.64, 0.6], 0.25, sx * 0.45));
+      this.eyes.push(cuteEye(head, [sx * 0.46, 0.67, 0.72], 0.25, sx * 0.45));
     }
     this.jaw = group(head, [0, 0.0, 0.45]);
     mesh('sphere', B, { s: [0.56, 0.2, 0.62], p: [0, -0.1, 0.38], parent: this.jaw });
@@ -217,7 +217,7 @@ export class Dino {
     for (const sx of [-1, 1]) {
       mesh('cone', H, { s: [0.1, 0.5, 0.1], p: [sx * 0.32, 0.55, 0.62], r: [0.85, 0, -sx * 0.15], parent: head });
       mesh('sphere', BLUSH, { s: [0.12, 0.08, 0.04], p: [sx * 0.52, -0.1, 0.68], r: [0, sx * 0.9, 0], parent: head });
-      this.eyes.push(cuteEye(head, [sx * 0.38, 0.28, 0.6], 0.2, sx * 0.5));
+      this.eyes.push(cuteEye(head, [sx * 0.43, 0.31, 0.71], 0.2, sx * 0.5));
     }
     mesh('cone', H, { s: [0.08, 0.28, 0.08], p: [0, 0.2, 1.18], r: [0.45, 0, 0], parent: head });
     this.jaw = group(head, [0, -0.24, 0.45]);
@@ -250,6 +250,17 @@ export class Dino {
   update(dt, t, luckyPos, camera) {
     const a = this.a;
     const pos = this.root.position;
+
+    // far away and doing nothing: one still model instead of twenty moving parts
+    const still = !this.acting && !this.carried && !this.busy && a.scale > 0.99 && camera.position.distanceToSquared(pos) > 32 * 32;
+    if (still && !this.farBody) { this.farBody = snapshot(this.root); this.root.add(this.farBody); }
+    if (this.farBody) this.farBody.visible = still;
+    this.rig.visible = !still;
+    if (still) {
+      this.root.rotation.y = this.yaw + a.spin;
+      if (this.bubble.scale > 0.01) this.bubble.update(t, camera, this.headTop.getWorldPosition(tmp2));
+      return;
+    }
 
     // turn toward Lucky when he is close and we're hungry
     tmp.copy(luckyPos).sub(pos);
@@ -510,7 +521,7 @@ export class Dino {
   async flop() {
     const A = this.anim, a = this.a;
     const dir = Math.random() < 0.5 ? 1 : -1;
-    const lie = 0.6 * this.size;
+    const lie = (this.type === 'longneck' ? 0.95 : 0.6) * this.size;
     this.ctx.sound.boing();
     await A.play(0.45, (e) => {
       a.lean = dir * 1.25 * e;
@@ -642,21 +653,35 @@ export class Dino {
     await A.to(a, { headLift: 0, lean: 0, headTilt: 0 }, 0.4, ease.outBack);
   }
 
+  /** Stop walking right here (it's snack time). */
+  stopWalking() {
+    this.walkId = (this.walkId ?? 0) + 1;
+    this.walking = false;
+  }
+
+  dispose() {
+    this.farBody?.geometry.dispose();
+  }
+
   async walkTo(x, z, speed = 3.2) {
-    const A = this.anim;
+    const A = this.anim, id = (this.walkId = (this.walkId ?? 0) + 1); // a newer walk (or a snack) ends this one
     const pos = this.root.position;
     const targetYaw = Math.atan2(x - pos.x, z - pos.z);
     const y0 = this.yaw, dy = wrapAngle(targetYaw - y0);
     this.walking = true;
-    await A.play(0.3, (e) => (this.yaw = y0 + dy * e), ease.inOutSine);
+    await A.play(0.3, (e) => { if (this.walkId === id) this.yaw = y0 + dy * e; }, ease.inOutSine);
+    if (this.walkId !== id) return;
+    let done = 0;
     const x0 = pos.x, z0 = pos.z;
     const dist = Math.hypot(x - x0, z - z0);
     await A.play(Math.max(dist / speed, 0.3), (_, k) => {
-      pos.x = x0 + (x - x0) * k;
-      pos.z = z0 + (z - z0) * k;
+      if (this.walkId !== id) return;
+      pos.x += (x - x0) * (k - done); // step by step, so others can nudge it aside on the way
+      pos.z += (z - z0) * (k - done);
+      done = k;
       pos.y = this.ctx.world.heightAt(pos.x, pos.z);
     });
-    this.walking = false;
+    if (this.walkId === id) this.walking = false;
   }
 
   forward(out) {

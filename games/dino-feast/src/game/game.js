@@ -1,3 +1,4 @@
+import { makeRenderer, warmUp } from '../../../../shared/fast.js';
 import * as THREE from 'three';
 import { Animator, ease } from '../util/tween.js';
 import { rand, chance, pick, shuffle, clamp, damp } from '../util/math.js';
@@ -29,7 +30,9 @@ const HOME_RANGE = 10; // bring the babies this close to their parent
 const SPAWN = { x: 0, y: 9, z: -30, yaw: 0 };
 // after feeding, Lucky hovers and the camera watches until the dinosaur's reaction ends
 const WATCH_LINGER = 0.4; // a beat after the reaction before flying on
-const WATCH_MAX = 14; // safety cap
+const WATCH_MAX = 4.5; // never longer than this: it's more fun to fly
+const REACH = 34; // however high he flies, a dinosaur below him is in reach
+const IDLE = 6; // nobody touched a button for this long: Lucky plays by himself
 const BABY_COUNT = 4; // lost babies per rescue: two sleepy (in his feet), two playful (on his back)
 // babies are about Lucky's size (the long-neck is long, so a bit smaller)
 const BABY_SIZE = { rex: 0.23, trike: 0.24, longneck: 0.18 };
@@ -51,10 +54,8 @@ const v3 = new THREE.Vector3();
 
 export class Game {
   constructor(canvas) {
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
-    renderer.setPixelRatio(this.pixelRatio);
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    this.picture = makeRenderer(canvas);
+    const renderer = (this.renderer = this.picture.renderer);
 
     const scene = (this.scene = new THREE.Scene());
     scene.fog = new THREE.Fog(0xcdeeff, 130, 420);
@@ -105,28 +106,35 @@ export class Game {
     this.catchTarget = null;
     this.rainAt = Infinity;
     this.watchId = 0;
-    this.lastDraw = 0;
-    this.perf = { t: 0, frames: 0 };
+    this.auto = { left: false, right: false, fly: false, down: false };
 
     this.player.reset(0, 10, -10, 0);
     window.addEventListener('resize', () => this.resize());
-    this.clock = new THREE.Clock();
-    renderer.setAnimationLoop(() => this.frame());
+    if (this.save.eggs.length >= this.collect.eggs.length && !this.save.crests.includes('purple')) this.save.crests.push('purple'); // (left before the present came)
+    warmUp(renderer, scene, this.camera);
+    const tall = matchMedia('(orientation: portrait) and (max-width: 900px)'); // the "turn your phone" screen is up: wait
+    tall.addEventListener('change', () => this.input.releaseAll());
+    let last = 0;
+    renderer.setAnimationLoop((now) => {
+      if (!this.picture.due(now)) return;
+      const dt = Math.min(Math.max(0, now - (last || now)) / 1000, 1 / 20);
+      last = now;
+      if (tall.matches) return;
+      this.picture.stats?.begin();
+      this.frame(dt);
+      this.picture.stats?.end();
+    });
   }
 
   resize() {
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.picture.resize();
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
   }
 
   // ---------- main loop ----------
 
-  frame() {
-    const now = performance.now();
-    if (now - this.lastDraw < 10) return; // 120 Hz screens: 60 pictures a second is plenty and keeps the phone cool
-    this.lastDraw = now;
-    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+  frame(dt, draw = true) {
     this.time += dt;
     const t = this.time;
     this.anim.update(dt);
@@ -142,8 +150,7 @@ export class Game {
     this.bugs.glowBoost = this.weather.dusk;
     this.particles.update(dt);
     this.fx.update(dt);
-    this.adaptQuality(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (draw) this.renderer.render(this.scene, this.camera);
   }
 
   updateTitle(dt, t) {
@@ -166,17 +173,23 @@ export class Game {
   updatePlay(dt, t) {
     const p = this.player;
     const input = this.input;
+    const touched = ['left', 'right', 'fly', 'down'].some((k) => input.held[k]);
+    input.idle = touched ? 0 : input.idle + dt;
+    // watching a happy dinosaur is nice, but whoever wants to fly on may
+    if (p.hold && (this.watchT += dt) > 1 && ['left', 'right', 'fly', 'down'].some((k) => input.taps.has(k))) this.endWatching?.();
+    const held = input.idle > IDLE && this.state === 'playing' ? this.playAlone() : input.held;
     for (const k in this.cool) this.cool[k] -= dt;
 
     // what can Lucky feed right now?
     let feed = null, best = Infinity;
     for (const d of this.dinos) {
       if (d.full || d.busy || d.leaving || d.sleepy || d.parentOf) continue;
+      if (d.a.scale < 0.9) continue; // still popping in
       if (d.wants === 'bug' && !this.hasBug) continue;
       d.mouthPos(v1);
       const dh = Math.hypot(v1.x - p.pos.x, v1.z - p.pos.z);
       const dy = p.pos.y - v1.y;
-      if (dh < FEED_RANGE && dy > -6 && dy < 18) {
+      if (dh < FEED_RANGE && dy > -6 && dy < REACH) {
         const score = dh + Math.abs(dy) * 0.3;
         if (score < best) {
           best = score;
@@ -190,7 +203,7 @@ export class Game {
       for (const d of this.dinos) {
         if (!d.sleepy || d.busy || d.acting > 0) continue;
         const dp = d.root.position;
-        if (Math.hypot(dp.x - p.pos.x, dp.z - p.pos.z) < WAKE_RANGE && p.pos.y - dp.y < 16) this.wakeDino(d);
+        if (Math.hypot(dp.x - p.pos.x, dp.z - p.pos.z) < WAKE_RANGE && p.pos.y - dp.y < REACH) this.wakeDino(d);
       }
     }
 
@@ -219,13 +232,14 @@ export class Game {
       if (dh < d.radius + 1.2) p.extraFloor = Math.max(p.extraFloor, dp.y + d.height * d.a.scale + 0.6);
     }
     if (p.carrying) p.extraFloor = Math.max(p.extraFloor, this.world.floorAt(p.pos.x, p.pos.z) + 3.2); // room for the dangling baby
-    p.update(dt, t, input.held);
+    p.update(dt, t, held);
     this.cam.update(dt, p);
     this.hud.updateHints(dt, input.held, !!feed, !!bug);
     p.model.beakBug.visible = this.hasBug;
 
     this.updateSilly(dt);
     this.updateWander(dt);
+    this.keepApart(dt);
     this.updateSleepers(dt);
     this.updateRescue(dt, t);
     this.updateCollectibles(dt, t);
@@ -234,23 +248,6 @@ export class Game {
     if (this.time > this.rainAt) {
       this.rainAt = Infinity;
       this.weather.startRain(rand(18, 26));
-    }
-  }
-
-  adaptQuality(dt) {
-    // drop resolution a little if the phone or tablet struggles
-    if (this.state === 'title') return;
-    const pf = this.perf;
-    pf.t += dt;
-    pf.frames++;
-    if (pf.t > 1.5) {
-      const avg = pf.t / pf.frames;
-      if (avg > 1 / 50 && this.pixelRatio > 0.8) {
-        this.pixelRatio = Math.max(0.75, this.pixelRatio * 0.85);
-        this.renderer.setPixelRatio(this.pixelRatio);
-      }
-      pf.t = 0;
-      pf.frames = 0;
     }
   }
 
@@ -412,6 +409,7 @@ export class Game {
     for (const d of everyone) {
       this.scene.remove(d.root);
       this.scene.remove(d.bubble.group);
+      d.dispose();
     }
     this.dinos = [];
     this.babies = [];
@@ -430,6 +428,7 @@ export class Game {
    */
   watch(face, getPoints, maxTime = 3) {
     const id = ++this.watchId;
+    this.watchT = 0;
     this.player.holdAt(face);
     this.cam.focus(getPoints);
     let done = false;
@@ -441,6 +440,7 @@ export class Game {
         this.cam.unfocus();
       }
     };
+    this.endWatching = end;
     this.anim.wait(maxTime).then(end);
     return end;
   }
@@ -448,7 +448,7 @@ export class Game {
   watchDino(d, maxTime) {
     const pts = [new THREE.Vector3(), new THREE.Vector3()];
     return this.watch(d.root.position, () => {
-      d.topPos(pts[0]);
+      d.topPos(pts[0]).y += 2.6; // and what it is thinking of
       d.root.getWorldPosition(pts[1]);
       return pts;
     }, maxTime);
@@ -458,6 +458,7 @@ export class Game {
 
   async feed(d) {
     d.busy = true;
+    d.stopWalking();
     const A = this.anim;
     const wants = d.wants;
     const endWatch = this.watchDino(d, WATCH_MAX);
@@ -561,6 +562,47 @@ export class Game {
     d.act(() => d.jump(0.6));
   }
 
+  hintsDone() {
+    this.save.hinted = true;
+    storeSave(this.save);
+  }
+
+  /** Nobody is touching the screen: fly to whoever needs something and look after them. */
+  playAlone() {
+    const h = this.auto, p = this.player, r = this.rescue;
+    h.left = h.right = h.fly = h.down = false;
+    if (p.hold) return h;
+    let to = null, best = Infinity;
+    const see = (q) => { const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d < best) { best = d; to = q; } };
+    if (r && (r.state === 'carried' || r.state === 'grabbing')) see(r.parent.root.position);
+    else for (const d of this.dinos) {
+      if (d.full || d.busy) continue;
+      if (d.parentOf) { if (r?.state === 'lost') see(r.spot); continue; }
+      if (d.wants === 'bug' && !this.hasBug && !d.sleepy) { for (const b of this.bugs.list) if (b.state === 'alive') see(b.g.position); } else see(d.root.position);
+    }
+    if (!to) return h;
+    const off = ((Math.atan2(to.x - p.pos.x, to.z - p.pos.z) - p.yaw + Math.PI * 5) % (Math.PI * 2)) - Math.PI;
+    if (best > 7 || Math.abs(off) < 1.2) { h.left = off > 0.1; h.right = off < -0.1; } // too close to turn: fly on and come round again
+    const y = to.y > 5 ? to.y : to.y + 5;
+    h.fly = p.pos.y < y - 0.6; h.down = p.pos.y > y + 0.6;
+    if (this.feedTarget) this.input.taps.add('feed');
+    if (this.catchTarget || this.babiesInReach()) this.input.taps.add('catch');
+    return h;
+  }
+
+  /** Dinosaurs make room for each other instead of standing inside one another. */
+  keepApart(dt) {
+    const list = this.dinos;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j], p = a.root.position, q = b.root.position, dx = q.x - p.x, dz = q.z - p.z, need = (a.radius + b.radius) * 0.8, d2 = dx * dx + dz * dz;
+      if (d2 >= need * need) continue;
+      const d = Math.sqrt(d2) || 0.01, k = Math.min(need - d, dt * 3) / d;
+      const small = a.radius < b.radius ? a : b, s = small === a ? -1 : 1, o = small.root.position; // the smaller one steps aside
+      const x = o.x + dx * k * s + (d < 0.05 ? 0.05 : 0), z = o.z + dz * k * s, y = this.world.heightAt(x, z);
+      if (y > 0.8) { o.set(x, y, z); small.home?.set(x, 0, z); }
+    }
+  }
+
   // ---------- moving dinosaurs ----------
 
   updateWander(dt) {
@@ -659,7 +701,7 @@ export class Game {
     const s = r.spot;
     const dh = Math.hypot(s.x - p.x, s.z - p.z);
     const dy = p.y - s.y;
-    return dh < BABY_RANGE && dy > -1 && dy < 9;
+    return dh < BABY_RANGE && dy > -1 && dy < 16;
   }
 
   async grabBabies() {
@@ -762,7 +804,7 @@ export class Game {
     if (r.state === 'carried') {
       if (!p.stunting) model.a.dangle = damp(model.a.dangle, 1, 6, dt);
       const pp = r.parent.root.position;
-      if (Math.hypot(pp.x - p.pos.x, pp.z - p.pos.z) < HOME_RANGE && p.pos.y - pp.y < 18) this.reunion();
+      if (Math.hypot(pp.x - p.pos.x, pp.z - p.pos.z) < HOME_RANGE && p.pos.y - pp.y < REACH) this.reunion();
     }
   }
 
@@ -1152,11 +1194,12 @@ export class Game {
           if (r?.state === 'lost') consider(r.spot);
           continue;
         }
+        if (d.wants === 'bug' && !this.hasBug && !d.sleepy) { for (const b of this.bugs.list) if (b.state === 'alive') consider(b.g.position); continue; } // it wants a bug: show where one is
         consider(d.root.position);
       }
     }
     const carrying = this.player.carrying;
-    const show = target && best > (carrying ? 14 : 24) && this.state === 'playing' && !this.player.hold;
+    const show = target && best > (carrying ? 14 : target.y > 5 ? 7 : 24) && this.state === 'playing' && !this.player.hold;
     this.arrowScale = damp(this.arrowScale, show ? 1 : 0, 6, dt);
     this.arrow.scale.setScalar(Math.max(this.arrowScale, 0.001));
     this.arrow.visible = this.arrowScale > 0.01;
@@ -1165,7 +1208,7 @@ export class Game {
     this.arrow.position.set(p.x, p.y + 1.7 + (carrying ? 0.6 : 0) + Math.sin(t * 4) * 0.12, p.z);
     this.arrow.rotation.order = 'YXZ';
     this.arrow.rotation.y = Math.atan2(target.x - p.x, target.z - p.z);
-    this.arrow.rotation.x = -clamp(Math.atan2(target.y + 2 - p.y, best), -0.6, 0.6);
+    this.arrow.rotation.x = -clamp(Math.atan2(target.y + 2 - p.y, best), -0.25, 0.6) - 0.5; // nose up a little, so it reads as an arrow from behind
     this.arrow.children[0].position.z = Math.sin(t * 6) * 0.15;
   }
 }

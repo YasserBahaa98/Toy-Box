@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paint, merge, cylY, bx } from './geo.js';
+import './fast.js';
+import { paint, merge, mergeVertices, cylY, bx } from './geo.js';
 import { rand, pick } from './math.js';
 
 export const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -8,8 +9,8 @@ export const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatS
 /** A painted ellipsoid; the basic brick for soft shapes. */
 export const blob = (x, y, z, sx, sy, sz, hex, detail = 1) => { const g = new THREE.IcosahedronGeometry(1, detail); g.scale(sx, sy, sz); g.translate(x, y, z); g.deleteAttribute('uv'); return paint(g, hex); };
 const strip = (g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
-/** Merge any mix of painted geometries. */
-export const join = (list) => merge(list.map(strip));
+/** Merge any mix of painted geometries. Corners that are the same are stored once, so there is less to work out. */
+export const join = (list) => mergeVertices(merge(list.map(strip)), 1e-3);
 
 export const GEO = {
   tree: () => join([cylY(0.16, 0.24, 1.4, 6, 0, 0.7, 0, 0x9a6b42), blob(0, 2.1, 0, 1.05, 1.1, 1.05, 0x4fbf5b), blob(0.5, 1.7, 0.3, 0.6, 0.55, 0.6, 0x66d36c), blob(-0.4, 2.7, 0, 0.6, 0.55, 0.6, 0x7be07a)]),
@@ -17,9 +18,9 @@ export const GEO = {
   palm: () => join([cylY(0.14, 0.24, 3, 6, 0, 1.5, 0, 0xb98652), ...[0, 1, 2, 3, 4, 5].map((i) => { const g = new THREE.ConeGeometry(0.3, 1.9, 4); g.scale(1, 1, 0.3); g.rotateX(Math.PI / 2 + 0.45); g.translate(0, 2.8, 0.85); g.rotateY(i * 1.047); return paint(g, i % 2 ? 0x46b85a : 0x5fd06e); }), blob(0, 2.85, 0.15, 0.18, 0.18, 0.18, 0x7a4a2a)]),
   bush: () => join([blob(0, 0.35, 0, 0.7, 0.5, 0.6, 0x58c763), blob(0.5, 0.25, 0.1, 0.45, 0.35, 0.4, 0x74db78), blob(-0.3, 0.55, 0.25, 0.12, 0.12, 0.12, 0xff7aa8), blob(0.3, 0.6, 0.3, 0.12, 0.12, 0.12, 0xffe14d)]),
   rock: () => join([blob(0, 0.3, 0, 0.7, 0.5, 0.6, 0xb7b9c9, 0), blob(0.5, 0.2, 0.2, 0.4, 0.3, 0.35, 0xa3a6ba, 0)]),
-  cloud: () => join([blob(0, 0, 0, 2, 1, 1.1, 0xffffff, 2), blob(1.7, -0.2, 0, 1.3, 0.75, 0.9, 0xffffff, 2), blob(-1.7, -0.25, 0, 1.2, 0.7, 0.9, 0xffffff, 2), blob(0.6, 0.6, 0, 1.1, 0.8, 0.9, 0xffffff, 2)]),
+  cloud: () => join([blob(0, 0, 0, 2, 1, 1.1, 0xffffff, 1), blob(1.7, -0.2, 0, 1.3, 0.75, 0.9, 0xffffff, 1), blob(-1.7, -0.25, 0, 1.2, 0.7, 0.9, 0xffffff, 1), blob(0.6, 0.6, 0, 1.1, 0.8, 0.9, 0xffffff, 1)]),
   house: () => join([bx(3, 2.4, 3, 0, 1.2, 0, 0xffe3b0), (() => { const g = new THREE.ConeGeometry(2.7, 1.7, 4); g.rotateY(Math.PI / 4); g.translate(0, 3.25, 0); return paint(g, pick([0xff6b5e, 0x4d8df0, 0x9b5de5])); })(), bx(0.8, 1.3, 0.1, 0, 0.65, 1.52, 0x9a5b34), bx(0.7, 0.7, 0.1, -0.95, 1.4, 1.52, 0x9fe0ff), bx(0.7, 0.7, 0.1, 0.95, 1.4, 1.52, 0x9fe0ff)]),
-  hill: () => join([blob(0, 0, 0, 1, 1, 1, 0xffffff, 3)]),
+  hill: () => join([blob(0, 0, 0, 1, 1, 1, 0xffffff, 2)]),
 };
 
 /** Many copies of one shape in one draw call. place(i) returns { x, y, z, s, ry?, color?, sx?, sy?, sz? }.
@@ -41,7 +42,9 @@ export function scatter(scene, geo, n, place, material = vcMat, split = null) {
 }
 
 export function ground(scene, color, w = 600, d = 600) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color })); scene.add(m); return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color }));
+  m.renderOrder = 10; scene.add(m); // after the things standing on it, so the hidden part of the ground is never painted
+  return m;
 }
 
 let shadowTex = null;
@@ -64,14 +67,14 @@ export function put(parent, geo, material, x = 0, y = 0, z = 0) { const m = new 
 // Lots of loose things that each move on their own, still one draw call per shape. add() gives back a plain
 // Object3D to move, turn, scale or hide; call sync(keep) once a frame, where keep(o) says if it can be seen.
 export function makeCrowd(scene, geo, material, max) {
-  const mesh = new THREE.InstancedMesh(geo, material, max), list = []; mesh.frustumCulled = false; scene.add(mesh);
+  const mesh = new THREE.InstancedMesh(geo, material, max), list = [], at = mesh.instanceMatrix; mesh.frustumCulled = false; at.setUsage(THREE.DynamicDrawUsage); scene.add(mesh);
   return {
     add() { const o = new THREE.Object3D(); if (list.length < max) list.push(o); return o; },
     clear() { list.length = 0; },
     sync(keep) {
       let n = 0;
       for (const o of list) if (o.visible && keep(o)) { o.updateMatrix(); mesh.setMatrixAt(n++, o.matrix); }
-      mesh.count = n; mesh.visible = n > 0; mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = n; mesh.visible = n > 0; if (n) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 16); at.needsUpdate = true; } // send only what is used
     },
   };
 }

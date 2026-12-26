@@ -8,8 +8,7 @@ export function cabinMaterial(opts = {}) {
   const m = new THREE.MeshLambertMaterial({ flatShading: true, ...opts });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uCabin = cabin;
-    shader.fragmentShader = 'uniform float uCabin;\n' + shader.fragmentShader.replace(
-      '#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uCabin;\n#include <opaque_fragment>');
+    shader.vertexShader = 'uniform float uCabin;\n' + shader.vertexShader.replace('//@glow', 'light += vec3( uCabin * PI );');
   };
   m.customProgramCacheKey = () => 'cabin';
   return m;
@@ -82,7 +81,8 @@ function wheelGeo() {
 export function makeTrain() {
   const root = new THREE.Group();
   const vc = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  root.add(new THREE.Mesh(buildLoco(), vc));
+  const loco = new THREE.Mesh(buildLoco(), vc); root.add(loco);
+  const back = new THREE.Group(); root.add(back); // the carriages: hidden while you look forward from the cab
 
   // carriages (lit by the shared "cabin" uniform)
   const cabinVC = cabinMaterial({ vertexColors: true });
@@ -97,10 +97,10 @@ export function makeTrain() {
   COACH_Z.forEach((cz, i) => {
     const g = new THREE.Group(); g.position.z = cz;
     g.add(new THREE.Mesh(coachGeos[i], cabinVC), new THREE.Mesh(glassGeo, glassMat), new THREE.Mesh(lampGeo, lampMat));
-    root.add(g);
+    back.add(g);
   });
   // coupling between carriages
-  const coup = new THREE.Mesh(merge([bx(0.22, 0.22, 1.0, 0, 0.9, 14.9, 0x2f2b45)]), vc); root.add(coup);
+  const coup = new THREE.Mesh(merge([bx(0.22, 0.22, 1.0, 0, 0.9, 14.9, 0x2f2b45)]), vc); back.add(coup);
 
   // wheels
   const wheelSpec = [];
@@ -134,7 +134,7 @@ export function makeTrain() {
     cone.setAttribute('color', new THREE.BufferAttribute(col, 3));
     cone.rotateX(Math.PI / 2);
   }
-  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 0 });
+  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 });
   const beam = new THREE.Mesh(cone, beamMat); beam.position.set(0, 2.3, -6.6 - H / 2); beam.rotation.x = 0.045; beam.renderOrder = 3; root.add(beam);
 
   // seat + door positions (train-local) for the passengers
@@ -144,12 +144,12 @@ export function makeTrain() {
     for (const rz of ROWS) for (const sx of [-0.9, 0.9]) seats.push({ x: sx, y: 1.35, z: cz + rz });
   });
 
-  let hl = 0, cl = 0;
+  let hl = 0, cl = 0, rolled = false;
   const funnel = new THREE.Vector3(0, 3.9, -5.2);
   const tmp = new THREE.Vector3();
 
   return {
-    root, seats, doors, spot,
+    root, seats, doors, spot, back, inWindow: [back],
     funnelWorld() { return tmp.copy(funnel).applyMatrix4(root.matrixWorld); },
     wheelWorld(out) { return out.set(0, 0.5, -3).applyMatrix4(root.matrixWorld); },
     get headLevel() { return hl; },
@@ -157,13 +157,14 @@ export function makeTrain() {
     update(dt, v, head, cabinOn) {
       hl += (head - hl) * Math.min(1, dt * 9);
       cl += (cabinOn - cl) * Math.min(1, dt * 7);
-      spot.intensity = hl * SPOT_I;
+      spot.intensity = hl * SPOT_I; spot.visible = beam.visible = glow.visible = hl > 0.01; if (hl < 0.002 && !head) hl = 0;
       lensMat.color.setRGB(0.47 + hl * 0.53, 0.44 + hl * 0.52, 0.56 + hl * 0.2);
       glow.material.opacity = hl * 0.55;
       beamMat.opacity = hl;
       cabin.value = cl * 0.8;
       glassMat.opacity = 0.1 + cl * 0.42;
       lampMat.color.setRGB(0.29 + cl * 0.71, 0.27 + cl * 0.68, 0.38 + cl * 0.32);
+      if (v === 0 && rolled) return; rolled = true;
       roll += v * dt;
       for (let i = 0; i < wheelSpec.length; i++) {
         const [x, y, z, r] = wheelSpec[i];

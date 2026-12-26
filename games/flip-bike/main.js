@@ -9,6 +9,7 @@ import { GEO, blob, join, vcMat, flatMat, scatter, shadow, clearGroup } from '..
 import { bx, cylY, cylZ, paint } from '../../shared/geo.js';
 import { clamp, damp, rand, pick } from '../../shared/math.js';
 
+const MID = 1.1; // the bike turns around its middle, this high above the wheels
 const END = 700, G = 21, TAU = Math.PI * 2;
 const g = createGame({ id: 'flip-bike', title: 'Flip Bike', sky: ['#5bbcff', '#fff0d0'], fov: 42, far: 230, fog: [80, 210], buttons: [{ key: 'flip', icon: '🤸', color: '#36c26e' }], music: { bpm: 140, root: 247 } });
 const { scene, sfx } = g, bits = makeBits(scene), tumbler = makeTumbler(), motor = makeMotor('square');
@@ -30,7 +31,11 @@ const slope = (x) => (H(x + 0.2) - H(x - 0.2)) / 0.4;
   for (let i = 0; i <= N; i++) { const x = X0 + i * 0.8, h = H(x), b = roll(x); ROWS.forEach(([z, y, hex], r) => { pos.push(x, r === 0 ? y : (z < -13 ? (z < -100 ? -1 : b) : h) + y, z); c.set(hex); col.push(c.r, c.g, c.b); }); }
   for (let i = 0; i < N; i++) for (let r = 0; r < R - 1; r++) { const a = i * R + r, b = a + R; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  const land = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), len = 75; // in pieces, so only the ones in view are drawn
+  for (let i = 0; i < N; i += len) {
+    const n = Math.min(len, N - i), part = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) part.setAttribute(k, new THREE.BufferAttribute(geo.attributes[k].array.slice(i * R * 3, (i + n + 1) * R * 3), 3));
+    part.setIndex(idx.slice(0, n * (R - 1) * 6)); const m = new THREE.Mesh(part, land); m.renderOrder = 10; scene.add(m);
+  }
 }
 const LONG = { axis: 'x', n: 6 };
 const back = (a, b, s0, s1) => () => { const x = rand(-50, END + 150), z = -rand(a, b); return { x, y: z < -14 ? roll(x) * (1 - (-z - 14) / 106) - 0.2 : H(x) - 0.1, z, s: rand(s0, s1) }; };
@@ -39,7 +44,7 @@ scatter(scene, GEO.hill(), 34, (i) => ({ x: -60 + i * 28, y: -6, z: -112 - rand(
 const clouds = scatter(scene, GEO.cloud(), 12, () => ({ x: rand(-70, 110), y: rand(24, 42), z: -100, s: rand(2.2, 4), ry: 0 }));
 
 // ---------------------------------------------------------------- bike and rider
-const bike = new THREE.Group(), turn = new THREE.Group(); turn.rotation.y = Math.PI / 2; bike.add(turn); scene.add(bike);
+const bike = new THREE.Group(), turn = new THREE.Group(); turn.rotation.y = Math.PI / 2; turn.position.y = -MID; bike.add(turn); scene.add(bike);
 const tyre = join([paint(new THREE.TorusGeometry(0.56, 0.2, 8, 20).rotateY(Math.PI / 2), 0x33313f), ...[0, 1, 2].map((i) => { const b = new THREE.BoxGeometry(0.08, 1, 0.09); b.rotateX((i * Math.PI) / 3); return paint(b, 0xe8ecf4); }), blob(0, 0, 0, 0.16, 0.16, 0.16, 0xffd23f, 1)]);
 const wheels = [1.1, -1.1].map((z) => { const w = new THREE.Mesh(tyre, vcMat); w.position.set(0, 0.76, z); turn.add(w); return w; });
 const rod = (y, z, len, rx, hex, r = 0.09) => { const c = new THREE.CylinderGeometry(r, r, len, 8).rotateX(rx); c.translate(0, y, z); return paint(c, hex); };
@@ -63,10 +68,10 @@ const bus = join([bx(5, 2.2, 2.6, 0, 1.6, 0, 0xffc42e), bx(5.04, 0.8, 2.64, 0, 2
 const props = new THREE.Group(); scene.add(props);
 let items = [], stars = [], pillows = [], fans = [];
 
-let x, y, vy, v, spin, rot, air, airT, turned, got, landed, wob, silly;
+let x, y, vy, v, spin, rot, air, airT, turned, got, landed, lift, wob, silly;
 g.reset = () => {
   clearGroup(props); tumbler.clear(); items = []; stars = []; pillows = [];
-  x = 0; y = H(0); vy = 0; v = 13; rot = 0; spin = 0; air = false; airT = 0; turned = 0; got = 0; landed = false; wob = 0; silly = 0;
+  x = 0; y = H(0); vy = 0; v = 13; rot = 0; spin = 0; air = false; airT = 0; turned = 0; got = 0; landed = false; lift = 0; wob = 0; silly = 0;
   if (rider) turn.remove(rider.root);
   rider = makeAnimal(undefined, 0.92); rider.root.position.set(0, 1.42, -0.42); rider.body.rotation.x = 0.22;
   const hat = makeHat('helmet'); hat.position.set(0, 0.12, 0); if (!['elephant', 'bunny'].includes(rider.kind)) hat.scale.set(1.04, 1, 1); rider.head.add(hat); hat.visible = !['elephant', 'bunny', 'frog', 'lion', 'cow'].includes(rider.kind); turn.add(rider.root);
@@ -77,20 +82,21 @@ g.reset = () => {
   }
   for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(bus, flatMat); m.position.set(END + 6 + i * 5.6, H(END + 6), 0); m.scale.y = 1.1; props.add(m); }
   for (let i = 0; i < 44; i++) { // the soft landing
-    const m = new THREE.Mesh(KPIL, new THREE.MeshLambertMaterial({ color: pick([0xff7ab8, 0x6fd3ff, 0xffe14d, 0xb48bff, 0x8ee36b]) })), r = rand(0, 7), a = rand(TAU);
+    const m = new THREE.Mesh(KPIL, pick(MPIL)), r = rand(0, 7), a = rand(TAU);
     m.position.set(END + 45 + Math.cos(a) * r, H(END + 45) + 0.5 + (7 - r) * rand(0, 0.42), Math.sin(a) * r * 0.55); m.rotation.set(rand(-0.4, 0.4), rand(TAU), rand(-0.4, 0.4)); props.add(m); pillows.push(m);
   }
   fans = ['pig', 'cat', 'elephant', 'monkey', 'penguin'].map((k, i) => { const a = makeAnimal(k, 1.6); a.root.position.set(END + 34 + i * 5.5, H(END + 40), -6.5); a.mood = 1; props.add(a.root); return a; });
   g.count('⭐', 0); g.progress(0, '🏍️'); place(0, true);
 };
+const MPIL = [0xff7ab8, 0x6fd3ff, 0xffe14d, 0xb48bff, 0x8ee36b].map((color) => new THREE.MeshLambertMaterial({ color }));
 const KPIL = (() => { const b = new THREE.SphereGeometry(1, 12, 8); b.scale(1.7, 0.62, 1.3); return b; })();
 
 g.press = () => {
-  if (air || x > END - 4) return;
+  if (air || x > END - 17) return; // the last ramp is a big jump by itself
   air = true; airT = 0; turned = 0; vy = Math.max(vy, 0) + 9; sfx.boing(); rider.cheer = 1;
 };
 function place(dt, snap = false) {
-  bike.position.set(x, y, 0); bike.rotation.z = rot; bike.scale.set(1 + wob * 0.18, 1 - wob * 0.25, 1);
+  bike.position.set(x, y + MID, 0); bike.rotation.z = rot; bike.scale.set(1 + wob * 0.18, 1 - wob * 0.25, 1);
   const h = H(x), up = Math.max(0, y - h);
   dark.position.set(x, Math.min(h, y) + 0.08, 0); dark.rotation.z = Math.atan(slope(x)) * 0.8; dark.scale.setScalar(clamp(3.6 - up * 0.2, 1.4, 3.6));
   g.look(x + 5.5, y * 0.55 + h * 0.45 + 4.2, 21 + up * 0.7, x + 4.2, y * 0.6 + h * 0.4 + 1.9, 0, 8, dt, snap);
@@ -101,13 +107,14 @@ g.update = (dt) => {
   if (g.state === 'title' && x > 180) g.reset();
   const final = x > END - 60, done = landed || g.state === 'won';
   if (!done) {
-    v = damp(v, final ? 19 : 13.5, 1.5, dt); const old = y; x += v * dt;
+    v = damp(v, final ? 19 : 13.5, 1.5, dt); const before = x; x += v * dt;
+    if (air && before <= END && x > END) launch(19); // already in the air at the top of the last ramp
     if (!air) {
-      const h = H(x), fly = y + vy * dt - G * dt * dt;
+      const h = H(x), was = H(x - v * dt), fly = y + vy * dt - G * dt * dt;
       if (fly - h > 0.1 && slope(x) < 0.1 && vy > 3) { // the ground dropped away: we're off!
-        air = true; airT = 0; turned = 0; y = fly; vy += x > END ? 4.5 : 1; sfx.whoosh(); rider.cheer = 1;
-        if (x > END) { g.slowmo(0.45, 1.6); sfx.whee(); g.pop('😲', bike.position); }
-      } else { y = h; vy = dt > 0 ? clamp((h - old) / dt, -14, 14) : 0; rot = damp(rot, Math.atan(slope(x)), 16, dt); }
+        air = true; airT = 0; turned = 0; y = fly; vy += 1; sfx.whoosh(); rider.cheer = 1;
+        if (x > END) launch(vy + 3.5);
+      } else { lift = damp(lift, 0, 12, dt); y = h + lift; vy = dt > 0 ? clamp((h - was) / dt, -14, 14) : 0; rot = damp(rot, Math.atan(slope(x)), 16, dt); }
     } else {
       airT += dt; vy -= G * dt * (x > END ? 0.72 : 1); y += vy * dt;
       const auto = (g.idle > 6 || g.state === 'title') && vy > -6 && y - H(x) > 1.2;
@@ -117,7 +124,7 @@ g.update = (dt) => {
       }
       silly = Math.max(0, silly - dt); rot += spin * dt; turned += spin * dt;
       if (turned > 5.2) { turned -= TAU; if (g.playing) { got += 5; g.count('⭐', got); g.pop(pick(['🤸 +5', '🌀 +5', '😜 +5']), bike.position); sfx.grow(); } rider.cheer = 1; }
-      if (y < H(x) + (x > END + 40 ? 2.4 : 0) && vy < 2 && x !== END) touch();
+      if (y < H(x) + room() + (x > END + 40 ? 2.4 : 0) && vy < 2) touch();
     }
   } else { v = damp(v, 0, 3, dt); rot = damp(rot, 0, 6, dt); y = damp(y, H(END + 45) + 2.2 + Math.abs(Math.sin(g.t * 5)) * 1.1, 8, dt); rider.cheer = 1; }
 
@@ -141,15 +148,18 @@ g.update = (dt) => {
   rider.update(dt); if (x > END - 60) fans.forEach((f) => f.update(dt)); tumbler.update(dt); bits.update(dt); g.progress(x / (END + 45)); place(dt);
 };
 
+function launch(up) { vy = up; y = Math.max(y, H(END)); g.slowmo(0.45, 1.6); sfx.whee(); g.pop('😲', bike.position); }
+/** Space an upside-down bike needs so that rider and wheels stay above the ground. */
+const room = () => MID * (1 - Math.cos(rot - Math.atan(slope(x))));
 function touch() {
   if (x > END + 28) { // into the pillows
     landed = true; air = false; sfx.boing(); sfx.crash(2); g.shake(0.8); bits.puff(bike.position, 0xffffff, { n: 22, speed: 8, up: 7, size: 0.7, life: 1.4 });
     for (const p of pillows) if (Math.random() < 0.6) tumbler.hit(p, rand(-9, 9), rand(8, 17), rand(-6, 6), { floor: H(END + 45) + 0.5, life: 60, spin: 5 });
     g.later(1.2, () => g.win()); return;
   }
-  y = Math.max(H(x), y); const off = Math.abs(((rot - Math.atan(slope(x)) + Math.PI) % TAU + TAU) % TAU - Math.PI);
+  y = Math.max(H(x) + room(), y); const off = Math.abs(((rot - Math.atan(slope(x)) + Math.PI) % TAU + TAU) % TAU - Math.PI);
   bits.puff({ x, y: y + 0.2, z: 0 }, 0xe9cf9e, { n: 8, speed: 3.5, size: 0.4 }); wob = 1;
   if (off > 1.1 || x > END) { vy = 8; silly = off > 1.1 ? 0.45 : 0; sfx.boing(); sfx.giggle(); if (g.playing) g.pop(pick(['😵‍💫', '🤪', 'BOING!']), bike.position); rider.cheer = 1; airT = 0; return; } // silly bounce, then on we go
-  air = false; spin = 0; rot = Math.atan(slope(x)); vy = 0; sfx.knock(); if (airT > 0.7) g.shake(0.25);
+  air = false; spin = 0; lift = y - H(x); rot -= TAU * Math.round((rot - Math.atan(slope(x))) / TAU); vy = 0; sfx.knock(); if (airT > 0.7) g.shake(0.25);
 }
 g.start();

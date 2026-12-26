@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { glowTex } from '../util/shapes.js';
+import { mergeGeometries, paint } from '../../../../shared/geo.js';
 import { damp, rand, clamp, wrapAngle } from '../util/math.js';
 import { ISLANDS, islandAt } from './world.js';
 
@@ -14,6 +15,7 @@ const BIOME = {
 const DUSK = { fog: 0xf4b8a8, top: 0x4a4aa8, mid: 0xff9e7a, bottom: 0xffd0a0 };
 const RAIN = { fog: 0xb8c8d8, top: 0x7f97b0, mid: 0xb8c8d6, bottom: 0xd0dae4 };
 
+const SNOW = 170, EMBERS = 34, DROPS = 260;
 const c1 = new THREE.Color();
 const c2 = new THREE.Color();
 const c1Vec = new THREE.Vector3();
@@ -54,29 +56,29 @@ export class Weather {
     const snowIsl = ISLANDS.find((i) => i.kind === 'snow');
     this.snowCenter = new THREE.Vector3(snowIsl.x, 0, snowIsl.z);
     this.snowR = snowIsl.r * 1.1;
-    this.snow = points(500, 0xffffff, 0.55);
+    this.snow = points(SNOW, 0xffffff, 0.7);
     this.snowData = [];
     const sp = this.snow.geometry.attributes.position.array;
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < SNOW; i++) {
       const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * this.snowR;
       sp[i * 3] = this.snowCenter.x + Math.cos(a) * r;
       sp[i * 3 + 1] = rand(0, 30);
       sp[i * 3 + 2] = this.snowCenter.z + Math.sin(a) * r;
-      this.snowData.push({ speed: rand(1.2, 2.4), ph: rand(0, 10) });
+      this.snowData.push({ speed: rand(1.2, 2.4), ph: rand(0, 10), ground: world.floorAt(sp[i * 3], sp[i * 3 + 2]) });
     }
     scene.add(this.snow);
 
     // warm embers floating up out of the volcano
-    this.embers = points(60, 0xffa040, 0.7);
+    this.embers = points(EMBERS, 0xffa040, 0.9);
     this.emberData = [];
-    for (let i = 0; i < 60; i++) this.emberData.push({ t: Math.random(), a: rand(0, Math.PI * 2), r: rand(0.5, 2.5), s: rand(0.6, 1.2) });
+    for (let i = 0; i < EMBERS; i++) this.emberData.push({ t: Math.random(), a: rand(0, Math.PI * 2), r: rand(0.5, 2.5), s: rand(0.6, 1.2) });
     this.embers.material.blending = THREE.AdditiveBlending;
     scene.add(this.embers);
 
     // rain falls in a box that follows the camera, only while it's raining
-    this.rainPts = points(700, 0xdff0ff, 0.35, 0);
+    this.rainPts = points(DROPS, 0xdff0ff, 0.45, 0);
     const rp = this.rainPts.geometry.attributes.position.array;
-    for (let i = 0; i < 700; i++) {
+    for (let i = 0; i < DROPS; i++) {
       rp[i * 3] = rand(-30, 30);
       rp[i * 3 + 1] = rand(-5, 25);
       rp[i * 3 + 2] = rand(-30, 30);
@@ -90,11 +92,8 @@ export class Weather {
   buildRainbow() {
     const g = (this.rainbowGroup = new THREE.Group());
     const cols = [0xff5a5a, 0xffa53d, 0xffe14d, 0x6fdc6f, 0x5ab8ff, 0x9b6bff];
-    this.rainbowMats = cols.map((c, i) => {
-      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
-      g.add(new THREE.Mesh(new THREE.TorusGeometry(120 - i * 3.2, 1.7, 6, 64, Math.PI), m));
-      return m;
-    });
+    this.rainbowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    g.add(new THREE.Mesh(mergeGeometries(cols.map((c, i) => paint(new THREE.RingGeometry(118.4 - i * 3.2, 121.6 - i * 3.2, 48, 1, 0, Math.PI), c))), this.rainbowMat));
     g.position.set(0, -6, 0);
     g.visible = false;
     this.scene.add(g);
@@ -155,14 +154,17 @@ export class Weather {
     this.sun.intensity = 2.2 - this.dusk * 1.2 - this.rain * 0.9;
     this.sun.color.setHex(0xfff4dc).lerp(c1.setHex(0xffb070), this.dusk);
 
-    this.updateSnow(dt, t);
-    this.updateEmbers(dt);
+    const o = this.world.smokeOrigin, e = camera.position, c = this.snowCenter;
+    this.snow.visible = (e.x - c.x) ** 2 + (e.z - c.z) ** 2 < 75 * 75; // too small to see from further away
+    this.embers.visible = (e.x - o.x) ** 2 + (e.z - o.z) ** 2 < 110 * 110;
+    if (this.snow.visible) this.updateSnow(dt, t);
+    if (this.embers.visible) this.updateEmbers(dt);
     this.updateRain(dt, camera);
 
     // rainbow: like a real one, it always hangs far off ahead of you
     this.rainbowGroup.visible = this.rainbow > 0.01;
     if (this.rainbowGroup.visible) {
-      this.rainbowMats.forEach((m) => (m.opacity = this.rainbow * 0.5));
+      this.rainbowMat.opacity = this.rainbow * 0.5;
       camera.getWorldDirection(c1Vec);
       const yaw = Math.atan2(c1Vec.x, c1Vec.z);
       this.rainbowYaw = this.rainbowYaw === undefined ? yaw : this.rainbowYaw + wrapAngle(yaw - this.rainbowYaw) * (1 - Math.exp(-1.5 * dt));
@@ -181,12 +183,12 @@ export class Weather {
       p[j + 1] -= d.speed * dt;
       p[j] += Math.sin(t * 0.8 + d.ph) * 0.4 * dt;
       p[j + 2] += Math.cos(t * 0.6 + d.ph) * 0.4 * dt;
-      const ground = this.world.floorAt(p[j], p[j + 2]);
-      if (p[j + 1] < ground) {
+      if (p[j + 1] < d.ground) {
         const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * this.snowR;
         p[j] = cx + Math.cos(a) * r;
         p[j + 2] = cz + Math.sin(a) * r;
-        p[j + 1] = ground + rand(22, 30);
+        d.ground = this.world.floorAt(p[j], p[j + 2]);
+        p[j + 1] = d.ground + rand(22, 30);
       }
     }
     this.snow.geometry.attributes.position.needsUpdate = true;

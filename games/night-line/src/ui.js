@@ -14,7 +14,6 @@ const el = {
   limitSign: $('limitSign'), limitIcon: $('limitIcon'), limitNum: $('limitNum'),
   menu: $('menu'), play: $('btnPlay'), best: $('best'),
   results: $('results'), stars: $('stars'), rows: $('rows'), resScore: $('resScore'), resBest: $('resBest'), resTitle: $('resTitle'), again: $('btnAgain'),
-  fps: $('fps'),
 };
 export { el };
 
@@ -44,7 +43,7 @@ export function setLimit(limit, bounce = true) {
 const speedArc = $('speedArc');
 export function setGauge(kmh, over) {
   const a = (Math.min(GMAX, kmh) / GMAX) * 180 - 90;
-  const key = Math.round(a * 2);
+  const key = Math.round(a / 1.5);
   if (cache.needle !== key) {
     cache.needle = key; el.needle.style.transform = `rotate(${a.toFixed(1)}deg)`;
     // bright glowing arc from 0 up to the current speed, coloured by the band the needle is in
@@ -62,7 +61,7 @@ export function showHUD(on) { el.hud.classList.toggle('hidden', !on); document.b
 let shownScore = 0;
 export function setScore(total, pop = false) {
   setText(el.scoreVal, 'score', total);
-  el.starFill.style.width = `${Math.min(100, (total / MAX_TOTAL) * 100)}%`;
+  el.starFill.style.transform = `scaleX(${Math.min(1, total / MAX_TOTAL)})`;
   const s = el.starBar.querySelectorAll('s');
   s[0].classList.toggle('got', total >= STAR2); s[1].classList.toggle('got', total >= STAR3); s[2].classList.toggle('got', total >= MAX_TOTAL);
   if (pop) { el.score.classList.remove('pop'); void el.score.offsetWidth; el.score.classList.add('pop'); }
@@ -88,8 +87,8 @@ export function popup(text) {
 }
 
 export function setComfort(c) {
-  el.comfortFill.style.width = `${Math.round(c * 100)}%`;
-  el.comfortFill.style.background = c > 0.6 ? '#6dffa0' : c > 0.35 ? '#ffd34a' : '#ff6b6b';
+  const k = Math.round(c * 25); if (cache.comfort === k) return; cache.comfort = k;
+  el.comfortFill.style.transform = `scaleX(${k / 25})`; el.comfortFill.style.background = c > 0.6 ? '#6dffa0' : c > 0.35 ? '#ffd34a' : '#ff6b6b';
   setText(el.face, 'face', c > 0.66 ? '😊' : c > 0.4 ? '😐' : '😢');
 }
 
@@ -110,7 +109,7 @@ export function setGoMode(mode) { // 'go' | 'goCapped' | 'off' | 'leave' | 'leav
   const stationMode = mode === 'leave' || mode === 'leaveEarly';
   toggle(el.go, 'hidden', stationMode); toggle(el.leave, 'hidden', !stationMode);
   toggle(el.go, 'off', mode === 'off');
-  toggle(el.leave, 'green', mode === 'leave'); toggle(el.leave, 'orange', mode === 'leaveEarly'); toggle(el.leave, 'pulse', mode === 'leave');
+  toggle(el.leave, 'off', mode === 'leaveEarly'); // wait for everyone first toggle(el.leave, 'pulse', mode === 'leave');
   toggle(el.slow, 'hidden', false);
 }
 export function setDriveButtonsDimmed(dim) { toggle(el.slow, 'off', dim); }
@@ -140,13 +139,13 @@ export function setViewButton(view) { // the button shows where it will take you
   el.view.querySelector('.ic').textContent = view === 'cab' ? '🚆' : '🧑‍✈️';
   el.view.querySelector('em').textContent = view === 'cab' ? 'OUTSIDE' : 'DRIVER';
 }
-export function showPip(on) { toggle(el.pip, 'hidden-pip', !on); }
+let pipBox = null, pipSince = 0; addEventListener('resize', () => { pipBox = null; });
+export function showPip(on) { if (on && cache['pip.hidden-pip'] !== false) pipSince = performance.now(); toggle(el.pip, 'hidden-pip', !on); }
 // inner rectangle of the passenger window (inside its border), in CSS pixels; false while it is too small
 export function pipRect(out) {
-  const r = el.pip.getBoundingClientRect(), b = 4 * (r.width / el.pip.offsetWidth || 1);
-  if (r.width < 40) return false;
-  out.set(Math.round(r.left + b), Math.round(r.top + b), Math.round(r.width - 2 * b), Math.round(r.height - 2 * b));
-  return true;
+  if (cache['pip.hidden-pip'] !== false || performance.now() - pipSince < 300) return false; // still popping up
+  if (!pipBox) { const p = el.pip, b = p.clientLeft; pipBox = [p.offsetLeft + b, p.offsetTop + b, p.clientWidth, p.clientHeight]; }
+  out.fromArray(pipBox); return pipBox[2] > 20;
 }
 
 // ---------- menu ----------
@@ -161,16 +160,19 @@ export function hideMenu() { el.menu.classList.add('out'); setTimeout(() => { el
 export function setMuteIcon(m) { el.mute.textContent = m ? '🔇' : '🔊'; }
 
 // ---------- input wiring ----------
+export let releaseAll = () => {};
 export function bind(h) {
   const press = (node, fn) => node.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(e); });
+  const lets = [];
   // hold buttons: down starts, lifting the finger (or losing the pointer) stops
   const hold = (node, down, up) => {
-    let id = null;
+    const ids = new Set(); // two fingers on one button: it stays down until the last one lifts
     node.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); id = e.pointerId; node.classList.add('held'); down();
-      try { node.setPointerCapture(id); } catch { /* synthetic / already-gone pointer */ }
+      e.preventDefault(); ids.add(e.pointerId); if (ids.size === 1) { node.classList.add('held'); down(); }
+      try { node.setPointerCapture(e.pointerId); } catch { /* synthetic / already-gone pointer */ }
     });
-    const end = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; node.classList.remove('held'); up(); };
+    const end = (e) => { if (!ids.delete(e.pointerId) || ids.size) return; node.classList.remove('held'); up(); };
+    lets.push(() => { ids.clear(); node.classList.remove('held'); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => node.addEventListener(ev, end));
   };
   hold(el.go, () => h.goDown(), () => h.goUp());
@@ -186,7 +188,8 @@ export function bind(h) {
     if (e.code === 'KeyH') h.head(); else if (e.code === 'KeyL') h.cabinLights(); else if (e.code === 'KeyC') h.swapView();
   });
   addEventListener('keyup', (e) => { const k = keys[e.code]; if (k) { k[2].classList.remove('held'); h[k[1]](); } });
-  addEventListener('blur', () => { h.goUp(); h.slowUp(); el.go.classList.remove('held'); el.slow.classList.remove('held'); });
+  releaseAll = () => { h.goUp(); h.slowUp(); lets.forEach((f) => f()); };
+  addEventListener('blur', releaseAll); document.addEventListener('visibilitychange', releaseAll);
   press(el.head, () => h.head()); press(el.cabin, () => h.cabinLights()); press(el.mute, () => h.mute());
   el.camStrip.querySelectorAll('.cam').forEach((b) => press(b, () => h.view(b.dataset.view)));
   // PLAY / AGAIN use "click" (fires after touchend) so iOS accepts them as the audio-unlocking gesture
@@ -196,15 +199,15 @@ export function bind(h) {
   document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => e.preventDefault());
-  let last = 0;
-  document.addEventListener('touchend', (e) => { const n = Date.now(); if (n - last < 350) e.preventDefault(); last = n; }, { passive: false });
 }
 
 // ---------- results ----------
 const ROW_DEFS = [
   ['speed', '🐇', MAX.speed], ['lights', '💡', MAX.lights], ['stops', '🚏', MAX.stops], ['friends', '🧑‍🤝‍🧑', MAX.friends], ['comfort', '😊', MAX.comfort],
 ];
+const waits = [];
 export function showResults(score, stars, bestInfo, hooks) {
+  const setTimeout = (f, ms) => waits.push(window.setTimeout(f, ms)); let gone = false; waits.stop = () => { gone = true; waits.splice(0).forEach(clearTimeout); };
   el.results.classList.remove('hidden');
   el.rows.innerHTML = ''; [...el.stars.children].forEach((s) => s.classList.remove('lit'));
   el.resScore.textContent = '0';
@@ -221,13 +224,13 @@ export function showResults(score, stars, bestInfo, hooks) {
   const step = (now) => {
     const k = Math.min(1, Math.max(0, (now - t0 - delay) / dur));
     el.resScore.textContent = Math.round(score.total * (1 - Math.pow(1 - k, 3)));
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1 && !gone) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
   // stars pop in one by one
   const starEls = [...el.stars.children];
   for (let i = 0; i < stars; i++) setTimeout(() => { starEls[i].classList.add('lit'); hooks.star(i); if (i === stars - 1) { hooks.done(); burstConfetti(stars === 3 ? 220 : 120); } }, 1700 + i * 650);
 }
-export function hideResults() { el.results.classList.add('hidden'); }
+export function hideResults() { waits.stop?.(); el.results.classList.add('hidden'); }
 
 export { STATION_NAMES, burstConfetti };

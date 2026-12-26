@@ -1,3 +1,5 @@
+import { makeRenderer, warmUp } from '../../../shared/fast.js';
+import { read, write } from '../../../shared/save.js';
 import * as THREE from 'three';
 import './style.css';
 import {
@@ -21,8 +23,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const picture = makeRenderer(canvas), { renderer } = picture;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 800);
 
@@ -47,14 +48,14 @@ function placeHeadlight() {
 
 // picture-in-picture camera inside the carriages (see updatePip)
 const pipCam = new THREE.PerspectiveCamera(72, 1.6, 0.1, 700);
-// it only draws layer 1: everything except the scenery (trees, signs, stations...), to keep it cheap
+// it only draws layer 1: the carriages, the friends, the ground and the sky, to keep it cheap
 pipCam.layers.set(1);
-scene.traverse((o) => o.layers.enable(1));
-world.scenery.forEach((s) => s.traverse((o) => o.layers.disable(1)));
+for (const o of [...world.inWindow, ...train.inWindow, ...pax.meshes]) o.traverse((x) => x.layers.enable(1));
+scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
+  picture.resize();
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -69,6 +70,7 @@ const G = {
   comfort: 0.85, nextStation: 0, done: 0, leaveCapUntil: -1,
   zone: null, tunnel: null, afterTunnel: null, hinted: {}, station: null,
   firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false,
+  idle: 0, auto: false, // nobody touched anything for a while: the driver takes over
 };
 let score = createScore();
 const timers = [];
@@ -77,8 +79,7 @@ const later = (sec, fn) => timers.push({ t: sec, fn });
 function newZone(k) { return { k, moving: 0, good: 0, total: 0 }; }
 
 // the player's driving camera: 'cab' (inside, over the driver's shoulder) or 'chase' (outside, behind the train)
-let mainView = 'cab';
-try { if (localStorage.getItem('nl.view') === 'chase') mainView = 'chase'; } catch { /* no storage */ }
+let mainView = read('night-line.view', 'cab') === 'chase' ? 'chase' : 'cab';
 UI.setViewButton(mainView);
 
 function reset() {
@@ -86,7 +87,7 @@ function reset() {
   Object.assign(G, {
     dist: START_DIST, v: 0, go: false, slow: false, capHit: false, emergency: false, head: false, cabinOn: false, comfort: 0.85,
     nextStation: 0, done: 0, leaveCapUntil: -1, zone: newZone(zoneIndexAt(START_DIST)), tunnel: null, afterTunnel: null,
-    hinted: {}, station: null, firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false,
+    hinted: {}, station: null, firstGo: false, overT: 0, scareT: 0, finishT: 0, approachSeen: -1, shortHint: false, idle: 0, auto: false,
   });
   timers.length = 0;
   pax.reset();
@@ -127,15 +128,19 @@ function currentCap() {
 const ACCEL = 5, BRAKE = 8;
 function horn(short = false) { cab.act('horn', short); }
 
+const takeOver = () => { G.idle = 0; if (G.auto) { G.auto = G.go = G.slow = false; } };
+addEventListener('pointerdown', () => { G.idle = 0; }, true); addEventListener('keydown', () => { G.idle = 0; });
+
 const handlers = {
   goDown() {
     if (G.state !== 'playing') return;
+    takeOver();
     if (!G.firstGo) { G.firstGo = true; UI.hideBanner(); horn(true); }
     UI.pulseGo(false);
     G.go = true; G.capHit = false; G.emergency = false; sfx.lever(true);
   },
   goUp() { if (G.go) sfx.lever(false); G.go = false; },
-  slowDown() { if (G.state !== 'playing') return; G.slow = true; sfx.lever(true); },
+  slowDown() { if (G.state !== 'playing') return; takeOver(); G.slow = true; sfx.lever(true); },
   slowUp() {
     if (G.slow) { sfx.lever(false); if (G.v > 0.5) sfx.brakeRelease(); }
     G.slow = false;
@@ -145,12 +150,12 @@ const handlers = {
   swapView() {
     if (G.state !== 'playing' && G.state !== 'finish') return;
     mainView = mainView === 'cab' ? 'chase' : 'cab';
-    try { localStorage.setItem('nl.view', mainView); } catch { /* no storage */ }
+    write('night-line.view', mainView);
     UI.setViewButton(mainView); setView(mainView, 0.9); sfx.whoosh();
   },
   mute() { Audio.setMuted(!Audio.isMuted()); UI.setMuteIcon(Audio.isMuted()); },
-  view(v) { if (G.state === 'station') { setView(v === 'cab' ? mainView : v); UI.setCamStrip(true, v); sfx.whoosh(); } },
-  leave() { if (G.state === 'station') leaveStation(); },
+  view(v) { if (G.state === 'station') { G.station.chose = true; setView(v === 'cab' ? mainView : v); UI.setCamStrip(true, v); sfx.whoosh(); } },
+  leave() { if (G.state === 'station' && G.station.all) leaveStation(); },
   play() { start(); },
   again() { UI.hideResults(); start(true); },
 };
@@ -191,7 +196,7 @@ function arrive() {
   UI.showSeatBox(true); UI.setSeats(pax.seated);
   UI.setCamStrip(true, 'cab');
   UI.setGoMode('leaveEarly'); UI.setSlowMode('off'); UI.hintLights(false, false);
-  later(0.9, () => { if (G.state === 'station') { setView('platform'); UI.setCamStrip(true, 'platform'); sfx.whoosh(); } });
+  later(0.9, () => { if (G.state === 'station' && !G.station.chose) { setView('platform'); UI.setCamStrip(true, 'platform'); sfx.whoosh(); } });
 }
 
 function allAboard() {
@@ -208,11 +213,7 @@ function allAboard() {
 
 function leaveStation() {
   const k = G.station.k, S = STATIONS[k];
-  if (!G.station.all) {
-    pax.leaveBehind(k);
-    UI.banner('Bye bye friends!', '👋', 'warn', 2200);
-    sfx.sad();
-  }
+  if (!pax.allAboard(k)) pax.leaveBehind(k); // (somebody got stuck: wave and go)
   horn();
   G.state = 'playing'; G.nextStation = k + 1; G.done = k + 1; G.leaveCapUntil = S + 60; G.station = null;
   UI.pulseGo(true); later(0.6, () => UI.banner('Hold GO!', '🚂', 'good', 2600));
@@ -246,6 +247,7 @@ function setView(name, dur = 0.9) {
   view = name; blend = 0; blendDur = dur;
 }
 
+// where the camera is, measured from the train, so it always travels along with it
 function pose(name, t, outP, outT) {
   const sp = clamp(G.v / 36, 0, 1);
   switch (name) {
@@ -253,8 +255,8 @@ function pose(name, t, outP, outT) {
       const sx = (Math.sin(t * 1.7) * 0.025 + Math.sin(t * 0.9) * 0.012) * sp;
       const by = Math.sin(t * (6 + sp * 9)) * 0.014 * sp;
       // over the driver's shoulder, inside the cab
-      outP.set(0.98 + sx, 3.22 + by, -G.dist + 3.2);
-      outT.set(-0.55 + sx * 0.4, 1.0, -G.dist - 30);
+      outP.set(0.98 + sx, 3.22 + by, 3.2);
+      outT.set(-0.55 + sx * 0.4, 1.0, -30);
       return 66 + sp * 4;
     }
     case 'chase': { // outside: behind and above the train, looking down the line
@@ -264,16 +266,16 @@ function pose(name, t, outP, outT) {
       let k = 0;
       for (const [a, b] of TUNNELS) k = Math.max(k, clamp((dc - (a - 30)) / 25, 0, 1) * clamp((b + 12 - dc) / 25, 0, 1));
       const s = k * k * (3 - 2 * k);
-      outP.set((5.5 + sway) * (1 - s), 13.5 - s * 9.6, -G.dist + 46 - s * 15);
-      outT.set(0.5 * (1 - s), -1 + s * 3, -G.dist - 20 + s * 8);
+      outP.set((5.5 + sway) * (1 - s), 13.5 - s * 9.6, 46 - s * 15);
+      outT.set(0.5 * (1 - s), -1 + s * 3, -20 + s * 8);
       return 54 + s * 8;
     }
     case 'platform':
-      outP.set(16, 5.4, -G.dist + 12); outT.set(2.5, 1.6, -G.dist + 12.5); return 60;
+      outP.set(16, 5.4, 12); outT.set(2.5, 1.6, 12.5); return 60;
     case 'inside':
-      outP.set(0, 2.6, -G.dist + 25.8); outT.set(0, 1.45, -G.dist + 8); return 74;
+      outP.set(0, 2.6, 25.8); outT.set(0, 1.45, 8); return 74;
     default: { // hero: slow orbit around the loco
-      const a = 0.9 + Math.sin(t * 0.22) * 0.45, cz = -G.dist - 3;
+      const a = 0.9 + Math.sin(t * 0.22) * 0.45, cz = -3;
       outP.set(-Math.sin(a) * 14, 3.6 + Math.sin(t * 0.3) * 0.4, cz - Math.cos(a) * 14);
       outT.set(0, 2.4, cz); return 50;
     }
@@ -288,8 +290,8 @@ function updateCamera(dt, t) {
     camPos.lerpVectors(frozen.pos, pA, e); camTgt.lerpVectors(frozen.tgt, pT, e); camFov = frozen.fov + (fov - frozen.fov) * e;
   } else { camPos.copy(pA); camTgt.copy(pT); camFov = fov; }
   // poses are in straight space: bend them onto the curvy, hilly track
-  camera.position.copy(bend(pA.copy(camPos)));
-  camera.lookAt(bend(pT.copy(camTgt)));
+  pA.copy(camPos).z -= G.dist; pT.copy(camTgt).z -= G.dist;
+  camera.position.copy(bend(pA)); camera.lookAt(bend(pT));
   // the dashboard hides the bottom of the screen: push the picture up so the horizon sits in the visible area
   // (less on phones, where the controls are compact - matches the max-height query in style.css)
   const driveShift = innerHeight <= 600 ? 0.06 : 0.12;
@@ -310,9 +312,11 @@ function driveUpdate(dt) {
   if (nsIdx < 3 && dS < 300 && !G.hinted['crowd' + nsIdx]) { G.hinted['crowd' + nsIdx] = true; pax.spawnCrowd(nsIdx, S); }
   if (inApproach && G.approachSeen !== nsIdx) {
     G.approachSeen = nsIdx;
-    UI.banner('Station! Stop at the green mark', '🚏', 'good', 4200); horn(true);
+    UI.banner('Station! Stop at the green mark', '🚏', 'good', 2400); horn(true);
     UI.setStops(nsIdx, G.done);
   }
+
+  if (G.auto) autopilot(dS, inApproach);
 
   // emergency brake if the player sails past the platform
   if (inApproach && G.dist > S + 18 && G.v > 0) G.emergency = true;
@@ -323,7 +327,7 @@ function driveUpdate(dt) {
   else if (G.v > capV) G.v = Math.max(capV, G.v - 6.5 * dt); // auto-slow for slow zones / stations
   else if (G.go) {
     G.v = Math.min(capV, G.v + ACCEL * dt);
-    if (G.v >= capV && !G.capHit) {
+    if (G.v >= capV && !G.capHit && !G.auto) {
       G.capHit = true; sfx.bonk();
       UI.banner(cap === 1 ? 'Slow zone!' : 'Top speed!', cap === 1 ? '🐢' : '🚀', 'warn', 1500);
     }
@@ -368,12 +372,13 @@ function driveUpdate(dt) {
   const ti = tunnelAt(G.dist), bothOn = G.head && G.cabinOn;
   for (let i = 0; i < TUNNELS.length; i++) {
     const a = TUNNELS[i][0];
-    if (G.dist > a - 170 && G.dist < a && !G.hinted['tun' + i] && !inApproach) {
+    if (ti < 0 && G.dist > a - 170 && G.dist < a && !G.hinted['tun' + i] && !inApproach) {
       G.hinted['tun' + i] = true;
       UI.banner(bothOn ? 'Tunnel! Lights are on' : 'Tunnel ahead! Lights on', '🌙', bothOn ? 'good' : 'warn', 3600);
     }
   }
   const nearTunnel = TUNNELS.some(([a]) => G.dist > a - 170 && G.dist < a + 4);
+  if (G.auto && nearTunnel !== G.head && ti < 0) { handlers.head(); if (G.cabinOn !== G.head) handlers.cabinLights(); }
   if (ti >= 0) {
     if (!G.tunnel) {
       G.tunnel = { i: ti, dark: 0, head: 0, cab: 0 }; horn(true);
@@ -389,7 +394,7 @@ function driveUpdate(dt) {
   }
   if (G.afterTunnel) {
     const a = G.afterTunnel; a.t += dt;
-    if (a.t > 1.6 && !a.said) { a.said = true; if (bothOn || G.head || G.cabinOn) UI.banner('Sunny! Lights off', '☀️', '', 2800); }
+    if (a.t > 1.6 && !a.said) { a.said = true; if (!nearTunnel && !G.auto && (bothOn || G.head || G.cabinOn)) UI.banner('Sunny! Lights off', '☀️', '', 2800); }
     if (a.t > 6 && !a.paid) { a.paid = true; if (!G.head && !G.cabinOn) award('lights', 20, '+20 ☀️'); G.afterTunnel = null; }
   }
   const inDark = ti >= 0;
@@ -414,7 +419,7 @@ function driveUpdate(dt) {
   }
 
   // ---- arrive at a station
-  if (G.state === 'playing' && nsIdx < 3 && G.v === 0 && !G.go && Math.abs(G.dist - S) <= 30) arrive();
+  if (G.state === 'playing' && nsIdx < 3 && G.v === 0 && G.dist >= S - 30 && (!G.go || G.dist > S + 18)) arrive(); // (past the mark it always counts, even with GO held)
   else if (G.state === 'playing' && nsIdx < 3 && G.v === 0 && !G.go && inApproach && !G.shortHint && G.dist < S - 30) {
     G.shortHint = true; UI.banner('Hold GO to roll closer', '🚂', 'warn', 3200);
   }
@@ -428,16 +433,21 @@ function driveUpdate(dt) {
   if (G.state === 'finish' && G.v === 0) { G.finishT += dt; if (G.finishT > 1.6) finishRun(); }
 }
 
+// Drives like a careful grown-up: keeps to the limit and stops at the green mark.
+function autopilot(dS, inApproach) {
+  const lim = Math.min(STEPS[currentCap()], ZONES[zoneIndexAt(G.dist + G.v)].limit) * KMH, stopIn = (G.v * G.v) / (2 * BRAKE);
+  if (inApproach && stopIn >= dS - 0.6) { G.go = false; G.slow = G.v > 0; } else { G.slow = G.v > lim + 1; G.go = G.v < lim * 0.97; }
+}
+
 const tmpV = new THREE.Vector3();
+let quiet = false; // tests: move time on without drawing
 let puffAcc = 0, idleAcc = 0;
 
-let lastDraw = 0;
 function frame(now) {
-  const drawNow = performance.now();
-  if (drawNow - lastDraw < 10) return; // 120 Hz screens: 60 pictures a second is plenty and keeps the phone cool
-  lastDraw = drawNow;
   const dt = clamp((now - (frame.last || now)) / 1000, 0, 0.05); frame.last = Math.max(now, frame.last || 0);
   G.t += dt;
+  if (G.go && !G.auto || G.slow && !G.auto) G.idle = 0; else G.idle += dt;
+  if (G.state === 'playing' && G.idle > 6 && !G.auto) { G.auto = true; UI.pulseGo(true); if (!G.firstGo) { G.firstGo = true; UI.hideBanner(); horn(true); } }
   const t = G.t;
 
   for (let i = timers.length - 1; i >= 0; i--) { timers[i].t -= dt; if (timers[i].t <= 0) { const f = timers.splice(i, 1)[0].fn; f(); } }
@@ -449,6 +459,7 @@ function frame(now) {
     if (!st.all && ((pax.allAboard(st.k) && !pax.boardingActive()) || st.t > 24)) {
       if (pax.allAboard(st.k)) allAboard(); else if (st.t > 24) { st.all = true; UI.setGoMode('leave'); }
     }
+    if (st.all) { st.wait = (st.wait || 0) + dt; if (st.wait > 4.5 && G.idle > 4.5) leaveStation(); }
   }
 
   train.root.position.z = -G.dist;
@@ -459,7 +470,7 @@ function frame(now) {
     dark: G.state === 'menu' || G.state === 'results' ? 0 : darkness(G.dist), cabin: train.cabinLevel, atStation: G.state === 'station', t: G.t,
   });
 
-  const dk = G.state === 'menu' || G.state === 'results' ? 0 : darkness(G.dist);
+  const dk = G.state === 'menu' || G.state === 'results' ? 0 : darkness(G.dist - camPos.z); // dark when the camera is in the tunnel
   const prog = clamp(G.dist / TOTAL, 0, 1);
   world.setEnv(dk, prog, train.headLevel);
   const dS = G.nextStation < 3 ? STATIONS[G.nextStation] - G.dist : 999;
@@ -478,13 +489,11 @@ function frame(now) {
 
   updateCamera(dt, t);
   placeHeadlight();
+  const inCab = view === 'cab' && blend >= 1; // carriages are behind you in the cab, and nobody sees the cab from behind
+  train.back.visible = !inCab; pax.show(!inCab || G.state === 'station' || pax.waiting); cab.group.visible = view !== 'chase' || blend < 1;
+  if (quiet) return;
   renderer.render(scene, camera);
   updatePip(dk);
-
-  if (fpsOn) {
-    fpsN++; fpsT += dt;
-    if (fpsT >= 1) { UI.el.fps.textContent = `${fpsN} fps  ${renderer.info.render.calls} calls  ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsN = 0; fpsT = 0; }
-  }
 }
 
 // Passenger window: pops up for a few seconds after SEATS is pressed, and stays up whenever it's dark
@@ -496,25 +505,30 @@ function updatePip(dk) {
   const show = driving && (G.t < G.pipUntil || near || dk > 0.2 || G.comfort < 0.45);
   UI.showPip(show);
   if (!show || !UI.pipRect(pipBox)) return;
-  const [x, y, w, h] = pipBox.toArray();
-  pipCam.aspect = w / h; pipCam.updateProjectionMatrix();
+  const { x, y, z: w, w: h } = pipBox;
+  if (pipCam.aspect !== w / h) { pipCam.aspect = w / h; pipCam.updateProjectionMatrix(); }
   // from the back of the rear carriage, looking forward down the aisle
-  pipCam.position.copy(bend(spotP.set(0.45, 2.7, -G.dist + 24.2)));
-  pipCam.lookAt(bend(spotT.set(-0.1, 1.45, -G.dist + 6)));
+  pipCam.position.copy(bend(spotP.set(0, 2.6, -G.dist + 25.8)));
+  pipCam.lookAt(bend(spotT.set(0, 1.45, -G.dist + 8)));
+  train.back.visible = true; pax.show(true);
   renderer.setScissorTest(true);
   renderer.setScissor(x, innerHeight - y - h, w, h); renderer.setViewport(x, innerHeight - y - h, w, h);
   renderer.render(scene, pipCam);
   renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
 }
 
-let fpsOn = /[?&]fps/.test(location.search), fpsN = 0, fpsT = 0;
-if (fpsOn) UI.el.fps.classList.remove('hidden');
 
 // ------------------------------------------------------------------ boot
 UI.setMuteIcon(Audio.isMuted());
 reset();
 UI.showMenu(loadBest());
-renderer.setAnimationLoop(frame);
+for (const on of [true, false]) { train.spot.visible = on; warmUp(renderer, scene, camera); } // every shader, with and without the headlight
+const tall = matchMedia('(orientation: portrait)'); // the "turn your phone" screen is up: wait
+tall.addEventListener('change', () => { UI.releaseAll(); if (tall.matches) Audio.suspend(); else Audio.resume(); });
+renderer.setAnimationLoop((now) => {
+  if (!picture.due(now) || tall.matches) return;
+  picture.stats?.begin(); frame(now); picture.stats?.end();
+});
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) Audio.suspend(); else Audio.resume(); });
 ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => Audio.resume(), { passive: true }));
@@ -527,7 +541,8 @@ window.__nl = {
   advance(sec, dt = 1 / 60) {
     let now = (frame.last || performance.now());
     const n = Math.round(sec / dt), t0 = performance.now();
-    for (let i = 0; i < n; i++) { now += dt * 1000; frame(now); }
+    for (let i = 0; i < n; i++) { now += dt * 1000; quiet = i < n - 1; frame(now); }
+    quiet = false;
     return { frames: n, msPerFrame: (performance.now() - t0) / n };
   },
 };

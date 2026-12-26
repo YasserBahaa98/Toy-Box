@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bx, cylY, merge, paint, rng, canvasTex, glowTex } from '../../../shared/geo.js';
 import { noBend, noCull } from './bend.js';
+import { bakeScenery } from './bake.js';
 import { TOTAL, STATIONS, STATION_NAMES, STATION_ICONS, TUNNELS, BRIDGE, VILLAGE, ZONES, PLAT, SIGN_ICON, signDist } from './route.js';
 
 const Z = (d) => -d; // dist along the track -> straight-space z (bend.js curves it at draw time)
@@ -70,15 +71,12 @@ export function makeWorld(scene) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() } },
-    vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 mid; varying float h;
-      void main(){ float t = clamp(h * 1.7, 0.0, 1.0); vec3 c = mix(mid, top, pow(t, 0.65));
-      gl_FragColor = vec4(c, 1.0);
-      #include <colorspace_fragment>
-      }`,
+    vertexShader: `uniform vec3 top; uniform vec3 mid; varying mediump vec3 c;
+      void main(){ float t = clamp(normalize(position).y * 1.7, 0.0, 1.0); c = pow(mix(mid, top, pow(t, 0.65)), vec3(0.4545)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: 'varying mediump vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 14), skyMat);
-  sky.renderOrder = -10;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 16, 40), skyMat);
+  sky.renderOrder = 90; // last, so only where nothing else is
   skyGroup.add(sky);
 
   const starPos = new Float32Array(300 * 3);
@@ -111,6 +109,7 @@ export function makeWorld(scene) {
   skyGroup.add(sun);
   scene.add(skyGroup);
 
+  const sceneryFrom = scene.children.length;
   // ---- ground ---------------------------------------------------------------------------------
   {
     const len = TOTAL + 800;
@@ -123,7 +122,7 @@ export function makeWorld(scene) {
       col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    scene.add(new THREE.Mesh(g, vcLambert()));
+    const ground = new THREE.Mesh(g, vcLambert()); ground.userData.kind = 'ground'; scene.add(ground);
   }
 
   // ---- track ----------------------------------------------------------------------------------
@@ -136,7 +135,8 @@ export function makeWorld(scene) {
     seg(-60, BRIDGE[0]); seg(BRIDGE[1], TOTAL + 250);
 
     const n = Math.floor((TOTAL + 300) / 1.4);
-    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.14, 0.45), lambert(0x6b4a3a), n);
+    const box = new THREE.BoxGeometry(2.5, 0.14, 0.45); box.setIndex([...box.index.array.slice(12, 18), ...box.index.array.slice(24, 30)]); // top and front are all you ever see
+    const sl = new THREE.InstancedMesh(box, lambert(0x6b4a3a), n); sl.userData.kind = 'near';
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < n; i++) { m4.makeTranslation(0, 0.4, Z(-40 + i * 1.4)); sl.setMatrixAt(i, m4); }
     scene.add(sl);
@@ -149,15 +149,12 @@ export function makeWorld(scene) {
     }
   }
 
-  const sceneryFrom = scene.children.length; // everything from here on is scenery (not drawn in the passenger window)
-
   // ---- river + bridge -------------------------------------------------------------------------
   {
     const cz = Z((BRIDGE[0] + BRIDGE[1]) / 2), len = BRIDGE[1] - BRIDGE[0];
     const water = new THREE.Mesh(new THREE.PlaneGeometry(800, len - 8).rotateX(-Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: 0x4aa8d8, emissive: 0x153a66, flatShading: true }));
     water.position.set(0, 0.03, cz); scene.add(water);
-    world.water = water;
 
     const parts = [
       bx(4.4, 0.45, len, 0, 0.12, cz, 0x4d5d86),
@@ -267,11 +264,14 @@ export function makeWorld(scene) {
         new THREE.MeshBasicMaterial({ color: 0x6dffa0, fog: false }));
       arrow.position.set(3.6, 7.6, Z(S)); arrow.scale.setScalar(1.5); arrow.visible = false; scene.add(arrow);
       // tall see-through beacon so kids spot the stop mark from far away
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 12, 14, 1, true).translate(0, 6, 0),
-        new THREE.MeshBasicMaterial({ color: 0x6dffa0, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 18, 12, 1, true).translate(0, 9, 0),
+        new THREE.MeshBasicMaterial({ color: 0x6dffa0, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       beam.position.set(3.6, 0.9, Z(S)); beam.visible = false; beam.renderOrder = 2; scene.add(beam);
-      [marker, arrow, beam].forEach((o) => { o.userData.keepVis = true; });
-      world.stations.push({ S, marker, arrow, beam });
+      // the same mark across the platform, where the driver can see it past the engine
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6dffa0, transparent: true, opacity: 0.6, depthWrite: false }));
+      strip.position.set(4.3, 0.99, Z(S)); strip.visible = false; strip.renderOrder = 2; scene.add(strip);
+      [marker, arrow, beam, strip].forEach((o) => { o.userData.keepVis = true; });
+      world.stations.push({ S, marker, arrow, beam, strip });
     });
   }
 
@@ -293,14 +293,11 @@ export function makeWorld(scene) {
       if (bad(d, x)) continue;
       trees.push({ d, x, s: 0.8 + R() * 1.0 });
     }
-    // trees live in 250 m chunks (3 instanced meshes each, shared geometry/materials);
-    // chunks behind / far ahead of the train are switched off, so only ~3 are ever drawn.
     const CH = 250; const nCh = Math.ceil((TOTAL + 360) / CH) + 1;
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.4, 5), cone1Geo = new THREE.ConeGeometry(1.7, 3.1, 6), cone2Geo = new THREE.ConeGeometry(1.25, 2.6, 6);
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.4, 5, 1, true), cone1Geo = new THREE.ConeGeometry(1.7, 3.1, 6, 1, true), cone2Geo = new THREE.ConeGeometry(1.25, 2.6, 6, 1, true);
     const trunkMat = lambert(0x6b4a3a), coneMat = lambert(0xffffff);
     const greens = [0x2f7d5b, 0x3a8f6a, 0x27695a, 0x4a9a62, 0x2d6e4e, 0x356f8a];
     const m = new THREE.Matrix4(), l = new THREE.Matrix4(), col = new THREE.Color();
-    world.chunks = [];
     for (let c = 0; c < nCh; c++) {
       const d0 = -120 + c * CH, d1 = d0 + CH;
       const list = trees.filter((t) => t.d >= d0 && t.d < d1);
@@ -316,8 +313,7 @@ export function makeWorld(scene) {
         col.set(R() < 0.09 ? 0xe58a4c : greens[Math.floor(R() * greens.length)]).offsetHSL(0, 0, (R() - 0.5) * 0.06);
         cone1.setColorAt(i, col); cone2.setColorAt(i, col);
       });
-      [trunk, cone1, cone2].forEach((x) => { x.frustumCulled = false; scene.add(x); });
-      world.chunks.push({ d0, d1, meshes: [trunk, cone1, cone2] });
+      cone1.userData.flat = cone2.userData.flat = true; scene.add(trunk, cone1, cone2);
     }
 
     // hills (parallax backdrop)
@@ -330,7 +326,7 @@ export function makeWorld(scene) {
       m.makeScale(sx, sy, sz).setPosition(x, sy * 0.15, Z(d)); hills.setMatrixAt(i, m);
       hills.setColorAt(i, col.set(hcols[Math.floor(R() * hcols.length)]));
     }
-    scene.add(hills);
+    hills.userData.kind = 'far'; scene.add(hills);
 
     // telegraph poles + wires
     const poleParts = [bx(0.16, 5.4, 0.16, 0, 2.7, 0, 0x6b4a3a), bx(1.8, 0.14, 0.14, 0, 4.9, 0, 0x6b4a3a)];
@@ -372,20 +368,11 @@ export function makeWorld(scene) {
     scene.add(new THREE.Mesh(merge(wl), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 
-  noCull(scene);
+  const baked = bakeScenery(scene, sceneryFrom); noCull(skyGroup);
+  for (const st of world.stations) for (const o of [st.marker, st.arrow, st.beam, st.strip]) o.frustumCulled = false;
+  world.inWindow = baked.list.filter((r) => r.kind === 'ground').map((r) => r.o); // the friends window only shows the ground outside
 
-  // Culling along the track: three's frustum culling can't be used on bent objects, so every short object
-  // remembers which stretch of track it covers and is switched off when that stretch is far from the train.
-  const box = new THREE.Box3();
-  world.ranged = [];
-  world.scenery = scene.children.slice(sceneryFrom);
-  for (const o of world.scenery) {
-    if (o.isInstancedMesh || o.userData.keepVis || !o.geometry) continue;
-    o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox);
-    const d0 = -(o.position.z + box.max.z), d1 = -(o.position.z + box.min.z);
-    if (d1 - d0 < 700) world.ranged.push({ o, d0, d1 });
-  }
-
+  let dark = 0;
   // ---- per-frame environment ------------------------------------------------------------------
   world.setEnv = (dk, prog, headLevel) => {
     _a.copy(C.dayTop).lerp(C.twiTop, prog * 0.8).lerp(C.nightTop, dk);
@@ -395,7 +382,7 @@ export function makeWorld(scene) {
     scene.fog.near = 35 - dk * 31; scene.fog.far = 430 - dk * 355 + headLevel * dk * 80;
     hemi.color.copy(C.hemiSkyDay).lerp(C.hemiSkyNight, dk);
     hemi.groundColor.copy(C.hemiGrDay).lerp(C.hemiGrNight, dk);
-    hemi.intensity = 2.2 - 1.45 * dk - prog * 0.3;
+    hemi.intensity = 2.2 - 1.45 * dk - prog * 0.3; dark = dk;
     starMat.opacity = (0.12 + prog * 0.6) * (1 - dk * 0.6);
     moon.material.opacity = (0.25 + prog * 0.75) * (1 - dk);
     sun.position.set(90, 70 - prog * 140, -520);
@@ -403,14 +390,12 @@ export function makeWorld(scene) {
   };
 
   world.update = (t, camera, active, dist = 0) => {
-    for (const r of world.ranged) r.o.visible = r.d1 > dist - 160 && r.d0 < dist + 480;
-    for (const ch of world.chunks) { const v = dist > ch.d0 - 480 && dist < ch.d1 + 90; if (ch.meshes[0].visible !== v) ch.meshes.forEach((x) => { x.visible = v; }); }
+    baked.show(dist, dark > 0.95 ? scene.fog.far + 40 : 999); // nothing to see beyond the fog in a tunnel
     skyGroup.position.copy(camera.position);
-    world.water.position.y = 0.03 + Math.sin(t * 1.4) * 0.012;
     const pulse = 0.65 + Math.sin(t * 6) * 0.25;
     world.stations.forEach((st, i) => {
       const on = active === i;
-      st.marker.visible = on; st.arrow.visible = on; st.beam.visible = on;
+      st.marker.visible = st.arrow.visible = st.beam.visible = st.strip.visible = on;
       if (on) {
         st.marker.material.opacity = pulse;
         st.beam.material.opacity = 0.16 + Math.sin(t * 5) * 0.06;

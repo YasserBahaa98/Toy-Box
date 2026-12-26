@@ -60,6 +60,7 @@ export class Hud {
 
   setProgress(dinos) {
     this.progress.innerHTML = '';
+    this.progress.classList.toggle('many', dinos.length > 5);
     dinos.forEach((d) => {
       const s = document.createElement('span');
       s.className = 'ico' + (d.full ? ' full' : '');
@@ -69,12 +70,17 @@ export class Hud {
   }
 
   setFeed(dino) {
+    const now = dino ? dino.wants : null;
+    if (now === this.feedNow) return;
+    this.feedNow = now;
     this.feedBtn.classList.toggle('show', !!dino);
     if (dino) setIcon(this.feedIcon, dino.wants);
   }
 
   /** kind: null (hidden), 'bug', or 'baby' (pick up the lost babies) */
   setCatch(kind) {
+    if (kind === this.catchNow) return;
+    this.catchNow = kind;
     this.catchBtn.classList.toggle('show', !!kind);
     if (!kind) return;
     this.catchBtn.classList.toggle('baby', kind === 'baby');
@@ -113,56 +119,44 @@ export class Hud {
   // ---------- hints: a little pointing hand, no reading needed ----------
 
   startHints() {
+    if (this.game.save.hinted) return;
     this.hintStage = 'fly';
-    this.hintTimer = 0;
-    this.hint.classList.remove('hidden');
+    this.hintTimer = this.hintAge = 0;
   }
 
   hintDone(stage) {
+    (this.hintSeen ??= new Set()).add(stage);
     if (this.hintStage === stage) this.advanceHint();
   }
 
   advanceHint() {
-    const order = ['fly', 'down', 'turn','wait-feed', 'feed', 'wait-catch', 'catch', null];
-    this.hintStage = order[order.indexOf(this.hintStage) + 1] ?? null;
-    this.hintTimer = 0;
+    const order = ['fly', 'down', 'turn', 'wait-feed', 'feed', 'wait-catch', 'catch'];
+    let i = order.indexOf(this.hintStage) + 1;
+    while (order[i] && this.hintSeen?.has(order[i].replace('wait-', ''))) i++;
+    this.hintStage = order[i] ?? null;
+    this.hintTimer = this.hintAge = 0;
+    if (!this.hintStage) this.game.hintsDone();
   }
 
   updateHints(dt, held, feedShown, catchShown) {
     const st = this.hintStage;
-    if (!st) {
-      this.hint.classList.add('hidden');
-      return;
+    let btn = null;
+    if (st) {
+      this.hintAge += dt;
+      const using = { fly: held.fly, down: held.down, turn: held.left || held.right }[st];
+      if (using) this.hintTimer += dt;
+      if (st === 'fly' || st === 'down' || st === 'turn') {
+        btn = st !== 'turn' ? st : Math.floor(this.hintAge / 1.5) % 2 ? 'right' : 'left';
+        if (this.hintTimer > 0.5 || this.hintAge > 6) this.advanceHint(); // shown long enough: get out of the way
+      } else if (st === 'wait-feed' ? feedShown : st === 'wait-catch' ? catchShown : false) this.advanceHint();
+      else if (st === 'feed' && feedShown) btn = 'feed';
+      else if (st === 'catch' && catchShown) btn = 'catch';
     }
-    let target = null;
-    if (st === 'fly') {
-      target = document.querySelector('[data-btn="fly"]');
-      if (held.fly) this.hintTimer += dt;
-      if (this.hintTimer > 0.6) this.advanceHint();
-    } else if (st === 'down') {
-      target = document.querySelector('[data-btn="down"]');
-      if (held.down) this.hintTimer += dt;
-      if (this.hintTimer > 0.4) this.advanceHint();
-    } else if (st === 'turn') {
-      target = document.querySelector(Math.floor(performance.now() / 1500) % 2 ? '[data-btn="right"]' : '[data-btn="left"]');
-      if (held.left || held.right) this.hintTimer += dt;
-      if (this.hintTimer > 0.5) this.advanceHint();
-    } else if (st === 'wait-feed') {
-      if (feedShown) this.advanceHint();
-    } else if (st === 'feed') {
-      target = feedShown ? this.feedBtn : null;
-    } else if (st === 'wait-catch') {
-      if (catchShown) this.advanceHint();
-    } else if (st === 'catch') {
-      target = catchShown ? this.catchBtn : null;
-    }
-    if (!target) {
-      this.hint.classList.add('hidden');
-      return;
-    }
-    const r = target.getBoundingClientRect();
-    this.hint.classList.remove('hidden');
-    this.hint.style.left = `${r.left + r.width * 0.55}px`;
-    this.hint.style.top = `${r.top + r.height * 0.45}px`;
+    if (btn === this.hintOn) return;
+    this.hintOn = btn;
+    this.hint.classList.toggle('hidden', !btn);
+    if (!btn) return;
+    const r = document.querySelector(`[data-btn="${btn}"]`).getBoundingClientRect();
+    this.hint.style.translate = `${r.left + r.width * 0.55}px ${r.top + r.height * 0.45}px`;
   }
 }

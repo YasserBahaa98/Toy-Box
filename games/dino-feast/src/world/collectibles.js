@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mesh, group, basic, glowTex, fuse } from '../util/shapes.js';
+import { mesh, group, glowTex, fuse } from '../util/shapes.js';
 import { MAX_ALT } from './world.js';
 
 // Hidden eggs: one tucked away on each kind of island, plus one way up in the clouds.
@@ -14,7 +14,7 @@ const EGG_SPOTS = [
 ];
 
 const RING_COUNT = 8;
-const ringGeo = new THREE.TorusGeometry(2.4, 0.28, 8, 28);
+const ringGeo = new THREE.TorusGeometry(2.4, 0.28, 6, 24);
 const eggSpots = ['#ffb3d1', '#8fd3ff', '#9be38a', '#ffd23f'];
 
 /**
@@ -54,18 +54,20 @@ export class Collectibles {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       pts.push(new THREE.Vector3(x, Math.max(world.floorAt(x, z), 0) + 9 + Math.sin(i * 1.3) * 3, z));
     }
+    this.ringMesh = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial(), RING_COUNT);
+    this.ringMesh.frustumCulled = false;
+    scene.add(this.ringMesh);
     pts.forEach((p, i) => {
       const g = new THREE.Group();
       g.position.copy(p);
       const color = i % 2 ? 0xff7eb6 : 0xffd23f;
-      const m = new THREE.Mesh(ringGeo, basic(color));
-      g.add(m);
       g.lookAt(pts[(i + 1) % RING_COUNT]);
-      scene.add(g);
+      this.ringMesh.setColorAt(i, new THREE.Color(color));
       this.rings.push({ g, alive: true, timer: 0, pop: 0 });
     });
     this.chain = 0;
     this.chainTimer = 0;
+    this.out = { egg: null, ring: null };
   }
 
   get eggCount() {
@@ -74,7 +76,8 @@ export class Collectibles {
 
   /** Returns { egg, ring } events for this frame. */
   update(dt, t, pos) {
-    const out = { egg: null, ring: null };
+    const out = this.out;
+    out.egg = out.ring = null;
     for (const e of this.eggs) {
       if (e.found) continue;
       e.g.position.y = e.base + Math.sin(t * 2 + e.i) * 0.25;
@@ -113,6 +116,10 @@ export class Collectibles {
         }
       }
     }
+    let n = 0;
+    for (const r of this.rings) if (r.g.visible) { r.g.updateMatrix(); this.ringMesh.setMatrixAt(n, r.g.matrix); n++; }
+    this.ringMesh.count = n;
+    this.ringMesh.instanceMatrix.needsUpdate = true;
     return out;
   }
 

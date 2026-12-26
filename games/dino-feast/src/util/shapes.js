@@ -1,3 +1,4 @@
+import '../../../../shared/fast.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -35,8 +36,8 @@ export function basic(color) {
 }
 
 export const GEO = {
-  sphere: new THREE.SphereGeometry(1, 18, 13),
-  low: new THREE.SphereGeometry(1, 12, 9),
+  sphere: new THREE.SphereGeometry(1, 16, 11),
+  low: new THREE.SphereGeometry(1, 11, 8),
   cone: new THREE.ConeGeometry(1, 1, 16),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 16),
   circle: new THREE.CircleGeometry(1, 32),
@@ -52,7 +53,7 @@ export function mesh(geo, mat, { s = 1, p, r, parent } = {}) {
   if (parent) parent.add(m);
   // plain coloured parts may be welded together by fuse(); parts with their own material may not
   if (typeof mat === 'number') m.userData.color = mat;
-  else if (basicCache.get(mat.color?.getHex()) === mat) m.userData.color = mat.color.getHex();
+  else if (basicCache.get(mat.color?.getHex()) === mat) { m.userData.color = mat.color.getHex(); m.userData.glow = true; } // stays bright at dusk
   return m;
 }
 
@@ -65,7 +66,7 @@ const fusedMat = { toon: new THREE.MeshToonMaterial({ vertexColors: true, gradie
 const SMALL = { small: new THREE.SphereGeometry(1, 10, 7), tiny: new THREE.SphereGeometry(1, 7, 5) };
 const paintColor = new THREE.Color();
 
-function weld(parts) {
+function weld(parts, look) {
   return mergeGeometries(parts.map((m) => {
     let geo = m.geometry;
     if (geo === GEO.sphere) { // little balls don't need hundreds of triangles
@@ -74,10 +75,23 @@ function weld(parts) {
     }
     const g = geo.clone().applyMatrix4(m.matrix), n = g.attributes.position.count, c = new Float32Array(n * 3);
     g.deleteAttribute('uv');
-    paintColor.setHex(m.userData.color);
+    paintColor.setHex(m.userData.color); if (m.userData.glow && look === 'toon') paintColor.multiplyScalar(2.2);
     for (let i = 0; i < n; i++) paintColor.toArray(c, i * 3);
     return g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   }));
+}
+
+/** One still model of everything under `root` as it is right now: for far away, where nobody sees a leg move. */
+export function snapshot(root) {
+  root.updateWorldMatrix(true, true);
+  const back = root.matrixWorld.clone().invert(), list = [];
+  root.traverseVisible((m) => {
+    if (!m.isMesh || m.material.transparent) return;
+    const g = m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, m.matrixWorld)), n = g.attributes.position.count; g.deleteAttribute('uv');
+    if (!g.attributes.color) { const c = new Float32Array(n * 3); for (let i = 0; i < n; i++) m.material.color.toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    list.push(g);
+  });
+  return new THREE.Mesh(mergeGeometries(list), fusedMat.toon);
 }
 
 /** look: 'toon' (shaded) or 'basic' (flat, glowing). Call once a model is complete. */
@@ -92,8 +106,8 @@ export function fuse(root, look = 'toon') {
   const parts = root.children.filter((m) => m.isMesh && m.userData.color !== undefined && !m.children.length);
   if (parts.length < 2) return root;
   parts.forEach((m) => m.updateMatrix());
-  const key = parts.map((m) => `${m.geometry.id}:${m.userData.color}:${m.matrix.elements.map((v) => v.toFixed(3))}`).join('|');
-  if (!fusedCache.has(key)) fusedCache.set(key, weld(parts));
+  const key = look + parts.map((m) => `${m.geometry.id}:${m.userData.color}:${m.matrix.elements.map((v) => v.toFixed(3))}`).join('|');
+  if (!fusedCache.has(key)) fusedCache.set(key, weld(parts, look));
   root.remove(...parts);
   root.add(new THREE.Mesh(fusedCache.get(key), fusedMat[look]));
   return root;

@@ -33,7 +33,7 @@ export class FollowCam {
     const dist = 8.5 + (player.speed - 6) * 0.3;
     const height = 3.0 + clamp(-player.vSpeed * 0.15, -0.6, 0.8);
     out.set(p.x - Math.sin(this.yaw) * dist, p.y + height, p.z - Math.cos(this.yaw) * dist);
-    out.y = Math.max(out.y, this.world.floorAt(out.x, out.z) + 1.5);
+    out.y = Math.max(out.y, this.world.clearAt(out.x, out.z) + 1.5);
     return out;
   }
 
@@ -71,16 +71,16 @@ export class FollowCam {
     const cam = this.camera;
     const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
     const hHalf = Math.atan(Math.tan(vHalf) * cam.aspect);
-    const width = Math.hypot(size.x, size.z) + 3;
-    const height = size.y + 3;
+    const width = Math.hypot(size.x, size.z) + 6;
+    const height = size.y + 5;
     let dist = Math.max(width / 2 / Math.tan(hHalf), height / 2 / Math.tan(vHalf));
     dist = clamp(dist * 1.15, 7, 30);
 
     outPos.copy(mid).addScaledVector(side, dist);
     // tuck slightly behind Lucky so he stays the "near" subject
-    outPos.addScaledVector(tmp.set(Math.sin(player.yaw), 0, Math.cos(player.yaw)), -dist * 0.25);
+    outPos.addScaledVector(tmp.set(Math.sin(player.yaw), 0, Math.cos(player.yaw)), -dist * 0.12);
     outPos.y = mid.y + 1.5 + dist * 0.12;
-    outPos.y = Math.max(outPos.y, this.world.floorAt(outPos.x, outPos.z) + 1.5);
+    outPos.y = Math.max(outPos.y, this.world.clearAt(outPos.x, outPos.z) + 1.5);
     outLook.copy(mid);
   }
 
@@ -116,6 +116,7 @@ export class FollowCam {
   }
 
   apply() {
+    this.pos.y = Math.max(this.pos.y, this.world.floorAt(this.pos.x, this.pos.z) + 1.2);
     this.camera.position.copy(this.pos);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);

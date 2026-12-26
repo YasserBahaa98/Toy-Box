@@ -60,7 +60,9 @@ export class Bugs {
 
   update(dt, t, eye) {
     for (const b of this.list) {
-      b.body.visible = b.state === 'caught' || b.g.position.distanceToSquared(eye) < 30 * 30; // far away only the glow shows
+      const far = b.g.position.distanceToSquared(eye);
+      b.near = Math.min(1, Math.max(0, (Math.sqrt(far) - 2) / 5)); // the glow must not fill the screen up close
+      b.body.visible = b.state === 'caught' || far < 26 * 26; // far away only the glow shows
       if (b.state === 'gone') {
         b.timer -= dt;
         if (b.timer <= 0) {
@@ -93,9 +95,10 @@ export class Bugs {
   flap(b, t) {
     const f = Math.sin(t * 40 + b.phase) * 0.7;
     for (const { w, sx } of b.wings) w.rotation.z = sx * f;
-    b.glow.material.opacity = 0.75 + Math.sin(t * 5 + b.phase) * 0.25;
+    b.glow.material.opacity = (0.75 + Math.sin(t * 5 + b.phase) * 0.25) * (b.near ?? 1);
+    b.glow.visible = b.glow.material.opacity > 0.03;
     // at dusk the bugs glow bigger and brighter
-    b.glow.scale.setScalar((2.0 + Math.sin(t * 5 + b.phase) * 0.3) * (1 + this.glowBoost * 1.2));
+    b.glow.scale.setScalar((2.0 + Math.sin(t * 5 + b.phase) * 0.3) * (1 + this.glowBoost * 0.7));
   }
 
   glowBoost = 0;

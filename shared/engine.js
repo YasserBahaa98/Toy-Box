@@ -10,6 +10,7 @@
 //
 // Small hands miss buttons, so the WHOLE screen is the button (two buttons: left half / right half).
 import * as THREE from 'three';
+import { makeRenderer, makeSky, warmUp } from './fast.js';
 import '@fontsource/fredoka/latin-700.css';
 import './engine.css';
 import { initSynth, resume, suspend, isMuted, setMuted } from './synth.js';
@@ -24,24 +25,24 @@ const h = (tag, cls, html = '', parent = document.body) => {
 export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, fov = 50, far = 220, fog = [90, 210], music }) {
   // ---------------------------------------------------------------- 3D
   const canvas = h('canvas', 'gl');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const picture = makeRenderer(canvas), { renderer } = picture;
   const scene = new THREE.Scene();
-  scene.background = skyTexture(sky);
+  makeSky(scene, sky[0], sky[1]);
   scene.fog = new THREE.Fog(sky[1], fog[0], fog[1]);
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.3, far);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xcfcbe0, 2.0));
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.1); sun.position.set(-20, 40, 25); scene.add(sun);
 
-  let ratio = Math.min(devicePixelRatio || 1, 1.5); // the 3D picture only; text and buttons stay sharp
   function resize() {
-    renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+    picture.resize();
     camera.aspect = innerWidth / innerHeight;
   }
   addEventListener('resize', resize); resize();
 
   // ---------------------------------------------------------------- screen furniture
   const hud = h('div', 'hud off');
-  const counter = h('div', 'counter', '', hud), bar = h('div', 'bar', '<i></i><span></span>', hud);
+  const counter = h('div', 'counter', '', hud), bar = h('div', 'bar', '<i><b></b></i><u><span></span></u>', hud);
+  const fill = bar.querySelector('b'), knob = bar.querySelector('u'); let barAt = -1, barOn = false, counted = '';
   const mute = h('button', 'mute', isMuted() ? '🔇' : '🔊'); mute.setAttribute('aria-label', 'Sound');
   const pads = buttons.map((b, i) => {
     const e = h('div', `pad ${buttons.length > 1 && i === 0 ? 'left' : 'right'} off`, `<span>${b.icon}</span>`);
@@ -57,14 +58,20 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
     get playing() { return g.state === 'playing'; },
     reset() {}, update() {}, press() {}, release() {},
 
-    count(icon, n) { const s = `${icon} ${n}`; if (counter.textContent !== s) { counter.textContent = s; bump(counter); } },
-    progress(k, icon) { bar.style.setProperty('--k', clamp(k, 0, 1).toFixed(3)); if (icon && bar.lastChild.textContent !== icon) bar.lastChild.textContent = icon; bar.classList.add('on'); },
+    count(icon, n) { const s = `${icon} ${n}`; if (counted !== s) { counted = s; counter.textContent = s; bump(counter); } },
+    progress(k, icon) {
+      const now = Math.round(clamp(k, 0, 1) * 200) / 200; // moved with transforms only: no page layout while playing
+      if (now !== barAt) { barAt = now; fill.style.transform = `translateX(${(now - 1) * 100}%)`; knob.style.transform = `translateX(${now * 100}%)`; }
+      if (icon && knob.firstChild.textContent !== icon) knob.firstChild.textContent = icon;
+      if (!barOn) { barOn = true; bar.classList.add('on'); }
+    },
     /** Big emoji that pops up over a 3D point (or mid-screen). */
     pop(text, at) {
-      if (document.querySelectorAll('.float').length > 6) return;
+      if (floats > 5) return;
+      floats++;
       const e = h('div', 'float', text); let x = 50, y = 35;
       if (at) { v.copy(at).project(camera); x = clamp((v.x + 1) * 50, 10, 90); y = clamp((1 - v.y) * 50 - 14, 18, 70); }
-      e.style.left = `${x}%`; e.style.top = `${y}%`; setTimeout(() => e.remove(), 1100);
+      e.style.left = `${x}%`; e.style.top = `${y}%`; setTimeout(() => { e.remove(); floats--; }, 1100);
     },
     shake(amount = 0.4) { shake = Math.max(shake, amount); },
     slowmo(speed = 0.3, sec = 0.6) { slow = speed; slowLeft = sec; },
@@ -84,17 +91,18 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
       setTimeout(() => { if (g.state === 'won') { winBox.classList.remove('off'); winAt = performance.now(); } }, 1500);
     },
     start() {
-      g.reset(); renderer.setAnimationLoop(frame);
+      g.reset(); warmUp(renderer, scene, camera); renderer.setAnimationLoop(frame);
     },
   };
   const v = new THREE.Vector3(), camP = new THREE.Vector3(), camT = new THREE.Vector3();
-  let camReady = false, shake = 0, slow = 1, slowLeft = 0, timers = [], winAt = 0, everPressed = false;
+  let floats = 0, camReady = false, shake = 0, slow = 1, slowLeft = 0, timers = [], winAt = 0, everPressed = false;
 
   // ---------------------------------------------------------------- touch: the whole screen is the button
   const pointers = new Map();
   const down = (key) => {
     if (!g.playing) return;
-    if (!g.held[key]) { g.held[key] = true; g.press(key); pads[buttons.findIndex((b) => b.key === key)].classList.add('down'); }
+    if (!g.held[key]) { g.held[key] = true; pads[buttons.findIndex((b) => b.key === key)].classList.add('down'); }
+    g.press(key); // every new finger counts, also while another one is resting on the glass
     g.idle = 0; everPressed = true; hand.classList.add('off');
   };
   const up = (key) => {
@@ -123,18 +131,20 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
     g.reset();
     hud.classList.remove('off'); pads.forEach((p) => p.classList.remove('off')); if (!everPressed) hand.classList.remove('off');
   }
-  titleBox.querySelector('button').addEventListener('click', begin);
+  // a small finger slides while it presses, so lifting it anywhere counts; on the title the whole screen is the button
+  const tapOn = (box, fn) => { let on = null; box.addEventListener('pointerdown', (e) => { on = e.pointerId; }); addEventListener('pointerup', (e) => { if (e.pointerId === on) { on = null; fn(); } }); box.addEventListener('click', fn); };
+  tapOn(titleBox, () => { if (g.state === 'title') begin(); });
   // ignore the taps still coming in from the end of the round
-  winBox.querySelector('button').addEventListener('click', () => { if (performance.now() - winAt > 400) begin(); });
+  tapOn(winBox.querySelector('button'), () => { if (g.state === 'won' && performance.now() - winAt > 400) begin(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); suspend(); } else resume(); });
   document.addEventListener('pointerdown', resume, { passive: true });
 
   // ---------------------------------------------------------------- loop
-  let last = 0, slowFrames = 0, frames = 0;
+  let last = 0;
   function step(real) {
     if (slowLeft > 0) { slowLeft -= real; real *= slow; }
     const dt = real;
-    g.t += dt; g.idle += dt;
+    g.t += dt; g.idle = buttons.some((b) => g.held[b.key]) ? 0 : g.idle + dt; // a resting thumb is still playing
     for (const t of [...timers]) if ((t.left -= dt) <= 0) { timers.splice(timers.indexOf(t), 1); t.fn(); }
     g.update(dt);
     if (g.playing) music_(dt);
@@ -145,13 +155,12 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
     camera.position.copy(camP).add(v.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)); camera.lookAt(camT);
   }
   function frame(now) {
-    const gap = now - (last || now); if (last && gap < 10) return; // 120 Hz screens: 60 a second is plenty and keeps the phone cool
-    last = now;
+    if (!picture.due(now)) return;
+    const gap = now - (last || now); last = now;
+    picture.stats?.begin();
     step(clamp(gap / 1000, 0, 0.05));
     renderer.render(scene, camera);
-    // slow phone? draw fewer pixels, a step at a time
-    if (gap > 0 && gap < 400) { frames++; if (gap > 23) slowFrames++; }
-    if (frames >= 60) { if (slowFrames > 25 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.82); resize(); } frames = slowFrames = 0; }
+    picture.stats?.end();
   }
 
   // for scripts/check.mjs: run the game without waiting for real time
@@ -162,11 +171,4 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons, f
   return g;
 }
 
-function bump(e) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
-
-function skyTexture([top, bottom]) {
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-  const g = c.getContext('2d'), grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, top); grd.addColorStop(0.62, bottom); g.fillStyle = grd; g.fillRect(0, 0, 4, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+function bump(e) { e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], 300); }

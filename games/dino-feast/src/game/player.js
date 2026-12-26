@@ -8,6 +8,7 @@ import { PLAY_RADIUS, SOFT_RADIUS, MAX_ALT } from '../world/world.js';
 const BASE_SPEED = 8.5; // moderate top speed, easy to steer
 const TURN_RATE = 1.7; // radians per second at full turn
 const VERT = 5; // same speed going up or down
+const CRUISE = 9; // let go of Up and he drifts back down to about this high
 const HOVER = 2.4; // lowest he flies above ground or water
 
 /**
@@ -99,9 +100,11 @@ export class Player {
     // up and down at the same speed; let go and he simply hovers where he is
     const fwd = this.forward();
     const floor = Math.max(world.floorAt(pos.x, pos.z), world.floorAt(pos.x + fwd.x * 4, pos.z + fwd.z * 4)) + HOVER;
-    const minY = Math.max(floor, this.extraFloor);
+    const trees = Math.max(world.clearAt(pos.x, pos.z), world.clearAt(pos.x + fwd.x * 3, pos.z + fwd.z * 3), world.clearAt(pos.x + fwd.x * 6, pos.z + fwd.z * 6)) + 0.9; // over the treetops
+    const minY = Math.max(floor, trees, this.extraFloor);
     const vIn = this.hold ? 0 : (held.fly ? 1 : 0) - (held.down ? 1 : 0);
     let target = vIn * VERT;
+    if (!vIn && !this.hold && pos.y > floor - HOVER + CRUISE + 1) target = -1.6;
     if (target > 0 && pos.y >= MAX_ALT) target = 0;
     if (target < 0 && pos.y <= minY + 0.05) target = 0;
     this.vSpeed = damp(this.vSpeed, target, 8, dt);

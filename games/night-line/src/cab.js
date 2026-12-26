@@ -11,8 +11,7 @@ function cabMat(opts = {}) {
   const m = new THREE.MeshLambertMaterial({ flatShading: true, ...opts });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uCabGlow = glow;
-    shader.fragmentShader = 'uniform float uCabGlow;\n' + shader.fragmentShader.replace(
-      '#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uCabGlow;\n#include <opaque_fragment>');
+    shader.vertexShader = 'uniform float uCabGlow;\n' + shader.vertexShader.replace('//@glow', 'light += vec3( uCabGlow * PI );');
   };
   m.customProgramCacheKey = () => 'cabglow';
   return m;
@@ -213,7 +212,10 @@ export function makeCab(root, on = {}) {
   return {
     group: cab,
     // kind: 'head' | 'seats' | 'horn'; value = new switch state
-    act(kind, value) { queue.push({ kind, value, t: 0, done: false }); }, // horn: value = short toot
+    act(kind, value) { // horn: value = short toot. Pressing again changes the waiting job instead of piling up more
+      const same = job && job.kind === kind && !job.done ? job : queue.find((q) => q.kind === kind);
+      if (same) same.value = value; else queue.push({ kind, value, t: 0, done: false });
+    },
     reset(head, seats) {
       queue.length = 0; job = null;
       swHead.val = swHead.target = head ? 1 : 0; swSeat.val = swSeat.target = seats ? 1 : 0;

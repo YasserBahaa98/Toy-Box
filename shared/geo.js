@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export { mergeGeometries };
+export { mergeGeometries, mergeVertices };
 
 const _c = new THREE.Color();
 
@@ -76,3 +76,6 @@ export function glowTex() {
 }
 
 export const lambertVC = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+/** A soft unit ball that stores each corner once (three's own stores it five or six times). */
+export const round = (detail = 1) => { const g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); return mergeVertices(g, 1e-3); };

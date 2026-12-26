@@ -16,8 +16,8 @@
     </div>
 
     <div id="stops"><span class="dot" data-i="0">🚏</span><span class="dot" data-i="1">🚏</span><span class="dot" data-i="2">🚏</span></div>
-    <div id="banner"><span id="bannerIcon"></span><span id="bannerText"></span></div>
     <div id="seatBox"><span class="sico">🪑</span><b id="seatNum">0</b><span class="of">/24</span><div id="pips"></div></div>
+    <div id="banner"><span id="bannerIcon"></span><span id="bannerText"></span></div>
 
     <div id="topRight">
       <div id="comfort"><span id="face">😊</span><div class="bar"><i id="comfortFill"></i></div></div>
@@ -39,10 +39,6 @@
       <div id="gauge">
         <svg viewBox="0 0 200 118" aria-hidden="true">
           <defs>
-            <filter id="gGlow" x="-60%" y="-60%" width="220%" height="220%">
-              <feGaussianBlur stdDeviation="2.6" result="b" />
-              <feMerge><feMergeNode in="b" /><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-            </filter>
             <linearGradient id="gNeedle" x1="0" y1="1" x2="0" y2="0">
               <stop offset="0" stop-color="#ffd23f" /><stop offset="1" stop-color="#ffffff" />
             </linearGradient>
@@ -50,10 +46,10 @@
           <path id="bandSlow" class="band" fill="none" stroke="#ffcf4a" stroke-width="15" />
           <path id="bandGood" class="band" fill="none" stroke="#4ddb7a" stroke-width="15" />
           <path id="bandFast" class="band" fill="none" stroke="#ff5a5a" stroke-width="15" />
-          <path id="speedArc" fill="none" stroke="#4ddb7a" stroke-width="17" filter="url(#gGlow)" />
+          <path id="speedArc" fill="none" stroke="#4ddb7a" stroke-width="17" />
           <g id="needle">
-            <path d="M100 100 L92.5 96 L100 21 L107.5 96 Z" fill="url(#gNeedle)" stroke="#fff6c8" stroke-width="1.5" stroke-linejoin="round" filter="url(#gGlow)" />
-            <circle class="tip" cx="100" cy="23" r="6.5" fill="#ffffff" filter="url(#gGlow)" />
+            <path d="M100 100 L92.5 96 L100 21 L107.5 96 Z" fill="url(#gNeedle)" stroke="#fff6c8" stroke-width="1.5" stroke-linejoin="round" />
+            <circle class="tip" cx="100" cy="23" r="6.5" fill="#ffffff" />
             <path class="star" d="M100 9 L102.6 20.4 L114 23 L102.6 25.6 L100 37 L97.4 25.6 L86 23 L97.4 20.4 Z" fill="#fffbe0" />
           </g>
         </svg>
@@ -86,7 +82,6 @@
   </div>
 
   <div id="portrait"><span>🔄</span><p>Turn your device sideways</p></div>
-  <div id="fps" class="hidden"></div>
 
   <script type="module" src="./src/main.js"></script>
 </body>

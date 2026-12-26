@@ -16,7 +16,7 @@ export function burstConfetti(count = 140) {
       r: Math.random() * 3, vr: (Math.random() - 0.5) * 12, w: 8 + Math.random() * 8, h: 12 + Math.random() * 10, c: COLORS[i % COLORS.length], life: 3 + Math.random(),
     });
   }
-  if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+  if (!running) { running = true; canvas.style.display = ''; last = performance.now(); requestAnimationFrame(frame); }
 }
 
 function frame(now) {
@@ -29,5 +29,5 @@ function frame(now) {
     g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(1, Math.cos(p.life * 8));
     g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore();
   }
-  if (pieces.length) requestAnimationFrame(frame); else running = false;
+  if (pieces.length) requestAnimationFrame(frame); else { running = false; canvas.style.display = 'none'; } // an empty layer over the game still costs drawing time
 }

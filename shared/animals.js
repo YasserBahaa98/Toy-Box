@@ -6,7 +6,7 @@ import { damp, pick, rand } from './math.js';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const ball = (x, y, z, sx, sy, sz, hex, rz = 0, rx = 0) => {
-  const g = new THREE.SphereGeometry(1, Math.max(sx, sy, sz) > 0.35 ? 14 : 9, Math.max(sx, sy, sz) > 0.35 ? 10 : 6); g.scale(sx, sy, sz); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, hex);
+  const g = new THREE.SphereGeometry(1, Math.max(sx, sy, sz) > 0.35 ? 13 : 7, Math.max(sx, sy, sz) > 0.35 ? 9 : 5); g.scale(sx, sy, sz); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, hex);
 };
 const cone = (x, y, z, r, h, hex, rz = 0, rx = 0) => { const g = new THREE.ConeGeometry(r, h, 10); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return paint(g, hex); };
 const both = (fn) => [fn(-1), fn(1)];
@@ -70,6 +70,7 @@ export function makeAnimal(kind = pick(ANIMALS), scale = 1) {
   };
 }
 
+const hats = new Map();
 export function makeHat(kind) {
   const HATS = {
     party: () => [cone(0, 0.42, 0, 0.32, 0.85, 0xff5f8f), ball(0, 0.86, 0, 0.12, 0.12, 0.12, 0xffe14d), ball(0, 0.18, 0.27, 0.07, 0.07, 0.04, 0xffffff), ball(0.18, 0.4, 0.14, 0.06, 0.06, 0.04, 0xffffff)],
@@ -79,5 +80,6 @@ export function makeHat(kind) {
     flower: () => [...Array.from({ length: 6 }, (_, i) => ball(Math.cos(i * 1.047) * 0.2, 0.12, Math.sin(i * 1.047) * 0.2, 0.15, 0.08, 0.15, 0xff8ad8)), ball(0, 0.16, 0, 0.13, 0.1, 0.13, 0xffe14d)],
     helmet: () => [ball(0, -0.1, -0.05, 0.76, 0.66, 0.72, 0xff4d4d), ball(0, 0.32, -0.02, 0.14, 0.26, 0.6, 0xffffff)],
   };
-  return new THREE.Mesh(merge(HATS[kind]()), mat);
+  if (!hats.has(kind)) hats.set(kind, merge(HATS[kind]()));
+  return new THREE.Mesh(hats.get(kind), mat);
 }

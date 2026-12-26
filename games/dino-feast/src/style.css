@@ -73,6 +73,7 @@ button {
 .pill .ico { width: clamp(34px, 6.4vmin, 48px); height: clamp(34px, 6.4vmin, 48px); }
 #progress { padding: 0 12px; gap: 4px; }
 #progress .ico { width: clamp(30px, 5.6vmin, 44px); height: clamp(30px, 5.6vmin, 44px); transition: transform 0.3s; }
+#progress.many .ico { width: clamp(20px, 4vmin, 36px); height: clamp(20px, 4vmin, 36px); }
 #progress .ico.full { animation: pop 0.5s ease-out; }
 #snacks.bump, #eggs.bump { animation: pop 0.45s ease-out; }
 
@@ -154,7 +155,9 @@ button {
   z-index: 5;
   filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.25));
   animation: tap 1s ease-in-out infinite;
-  transition: left 0.4s, top 0.4s;
+  left: 0;
+  top: 0;
+  transition: translate 0.4s;
 }
 @keyframes tap {
   0%, 100% { transform: translate(-30%, 10%) scale(1); }

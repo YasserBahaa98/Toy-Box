@@ -1,5 +1,6 @@
 import '@fontsource/fredoka/latin-700.css';
 import './style.css';
+import { read, write } from '../shared/save.js';
 import { registerWorker } from '../shared/worker.js';
 
 registerWorker('./');
@@ -18,6 +19,10 @@ document.getElementById('grid').append(...games.map((g, i) => {
   a.append(img, name); return a;
 }));
 
+for (const ev of ['contextmenu', 'dragstart']) document.addEventListener(ev, (e) => e.preventDefault()); // a long press is not a menu
+// once the grid is quiet, save every game so all of them work without internet
+if (!navigator.connection?.saveData) navigator.serviceWorker?.ready.then((r) => setTimeout(() => r.active?.postMessage({ keep: ['./', ...games.map((g) => `./games/${g.id}/`)] }), 2500));
+
 // one install for everything
 const install = document.getElementById('install'); let ask = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; install.hidden = false; });
@@ -27,3 +32,10 @@ install.addEventListener('click', async () => { install.hidden = true; await ask
 const app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
 const showVersion = () => { document.getElementById('ver').textContent = `${__BUILD__} · ${innerWidth}×${innerHeight} · ${app ? 'app' : 'browser'}`; };
 addEventListener('resize', showVersion); showVersion();
+
+// three quick taps on the version text: show the real speed in every game (or stop showing it)
+let taps = [];
+document.getElementById('ver').addEventListener('click', () => {
+  taps = [...taps.filter((t) => performance.now() - t < 1500), performance.now()]; if (taps.length < 3) return;
+  taps = []; const on = !read('toybox.fps', false); write('toybox.fps', on); document.getElementById('ver').textContent = on ? 'speed line on' : 'speed line off';
+});
