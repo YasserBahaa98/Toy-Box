@@ -236,7 +236,7 @@ export function showResults(score, stars, bestInfo, hooks) {
   requestAnimationFrame(step);
   // stars pop in one by one
   const starEls = [...el.stars.children];
-  for (let i = 0; i < stars; i++) setTimeout(() => { starEls[i].classList.add('lit'); hooks.star(i); if (i === stars - 1) { hooks.done(); burstConfetti(stars === 3 ? 220 : 120); } }, 1700 + i * 650);
+  for (let i = 0; i < stars; i++) setTimeout(() => { starEls[i].classList.add('lit'); hooks.star(i); if (i === stars - 1) { hooks.done(); plainConfetti(stars === 3 ? 220 : 120); /* over the panel, which hides the game's own picture */ } }, 1700 + i * 650);
 }
 export function hideResults() { waits.stop?.(); el.results.classList.add('hidden'); }
 
