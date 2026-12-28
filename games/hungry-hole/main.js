@@ -57,7 +57,7 @@ for (const t of Object.values(T)) t.crowd = makeCrowd(scene, t.geo(), vcMat, t.t
 /** What stands in this town: some of everything, in a new mix and with the plants of the place. */
 function newTown() {
   const P = nextPlace(), some = (list, n, many) => shuffle(list).slice(0, n).map((k) => [k, many]), trees = [...new Set(P.plants)].map((k) => [k, 11]);
-  return { sky: P.sky, land: P.land, path: new THREE.Color(P.dirt).lerp(new THREE.Color(P.land), 0.25), dash: 0xffffff, cars: shuffle(['car', 'taxi', 'van', 'taxi', 'car']).slice(0, 4), bus: Math.random() < 0.6, last: pickLast(),
+  return { name: P.name, sky: P.sky, land: P.land, path: new THREE.Color(P.dirt).lerp(new THREE.Color(P.land), 0.25), dash: 0xffffff, cars: shuffle(['car', 'taxi', 'van', 'taxi', 'car']).slice(0, 4), bus: Math.random() < 0.6, last: pickLast(),
     mix: [...some(['flower', 'daisy', 'apple', 'cone', 'shell', 'ball', 'snowball', 'gift'], 5, 12), ['duck', 8], ['bomb', 9], ...some(['hydrant', 'crate', 'bush', 'castle', 'snowman', 'pumpkin'], 4, 9), ...trees, ...some(['brolly', 'palm', 'tree', 'pine'], 1, 7), ...some(['house', 'igloo', 'boat', 'house'], 2, 5), ...some(['towerA', 'towerB', 'wheel', 'towerA'], 3, 2)] };
 }
 const pickLast = dealer(['cake', 'sundae', 'donut']);
@@ -139,7 +139,7 @@ function add(kind, x, z, ry = rand(TAU)) {
   const t = { kind, o, d, size: k.size, tier: k.tier, beast: k.beast, val: k.size ** 1.3, state: 'still', vx: 0, vy: 0, vz: 0, p: rand(9), home: [x, z] }; things.push(t); return t;
 }
 g.reset = () => {
-  theme = newTown(); pave(); g.sky(...theme.sky); land.material.color.set(theme.land); roads.material.color.set(theme.path); dashes.material.color.set(theme.dash);
+  theme = newTown(); pave(); g.sky(...theme.sky); g.air(theme.name); land.material.color.set(theme.land); roads.material.color.set(theme.path); dashes.material.color.set(theme.dash);
   for (const t of Object.values(T)) t.crowd.clear(); dark.clear(); things = []; gone = [];
   pos.set(0, 0, 21); vel.set(0, 0, 0);
   big = add(theme.last, 0, 0, 0);

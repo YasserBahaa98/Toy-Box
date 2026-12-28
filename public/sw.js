@@ -2,7 +2,8 @@
 //  * pages, manifest: ask the network first (skipping the HTTP cache), fall back to the saved copy
 //  * /assets/ files: their names change whenever their content does, so a saved copy is always right
 //  * once the grid is quiet it sends { keep: [pages] }: every game is saved, and files no game uses any more are dropped
-const CACHE = 'game-box-v1', NET_TIMEOUT = 1500;
+// Its own name: the normal edition lives on the same site, and neither may clean up the other's files.
+const CACHE = 'game-box-blood-v1', NET_TIMEOUT = 1500;
 const saved = async (url) => (await caches.open(CACHE)).match(url);
 const plain = (url) => url.split(/[?#]/)[0];
 

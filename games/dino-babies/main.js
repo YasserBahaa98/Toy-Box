@@ -19,7 +19,7 @@ const squeak = () => { const f = rand(800, 1100); tone({ f, f2: f * 1.5, type: '
 // ---------------------------------------------------------------- the valley
 const floor = ground(scene, 0x8ed95a), world = new THREE.Group(), hillGeo = GEO.hill(); scene.add(world);
 function buildWorld() {
-  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); floor.material.color.set(P.land); scatter(world, hillGeo, 12, (i) => ({ x: i * 13 - 72, y: -2, z: -52 - (i % 3) * 5, s: rand(8, 14), color: P.hill }));
+  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); g.air(P.name); floor.material.color.set(P.land); scatter(world, hillGeo, 12, (i) => ({ x: i * 13 - 72, y: -2, z: -52 - (i % 3) * 5, s: rand(8, 14), color: P.hill }));
   P.plants.slice(0, 2).forEach((k) => scatter(world, PLANT[k](), 11, (i) => ({ x: (i % 2 ? 1 : -1) * rand(11, 34), z: -rand(4, 34), s: rand(1.4, 2.6) }))); P.small.forEach((k) => scatter(world, PLANT[k](), 17, (i) => ({ x: (i % 2 ? 1 : -1) * rand(8.5, 30), z: rand(-28, 0), s: rand(0.8, 1.7) })));
 }
 const clouds = scatter(scene, GEO.cloud(), 9, (i) => ({ x: i * 14 - 58, y: rand(19, 27), z: -60, s: rand(1.4, 2.6), ry: 0 }));

@@ -42,7 +42,7 @@ addEventListener('appinstalled', () => { install.hidden = true; });
 install.addEventListener('click', async () => { install.hidden = true; await ask?.prompt(); ask = null; });
 
 const app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-const showVersion = () => { document.getElementById('ver').textContent = `${__BUILD__} · ${innerWidth}×${innerHeight} · ${app ? 'app' : 'browser'}`; };
+const showVersion = () => { document.getElementById('ver').textContent = `Blood edition · ${__BUILD__} · ${innerWidth}×${innerHeight} · ${app ? 'app' : 'browser'}`; };
 addEventListener('resize', showVersion); showVersion();
 
 // three quick taps on the version text: show the real speed in every game (or stop showing it)

@@ -22,6 +22,7 @@ const LAND = {
   candy: { icon: '🍭', sky: [0xff8fc8, 0xfff0c9], water: 0xc98fe8, isle: 0xffb3d9, sand: 0xfff0d8, plant: 'tree', hill: 0xffa9cf, trouble: ['gum', 'gull', 'gum'] },
   space: { icon: '🚀', sky: [0x07102e, 0x4a3f8f], water: 0x3a3f7a, isle: 0xb9bdd6, sand: 0x8f94c2, plant: 'rock', hill: 0x5a5f9a, trouble: ['rockrain', 'ufo', 'ufo'] },
 };
+const AIR = { sea: 'meadow', storm: 'desert', volcano: 'lava', candy: 'candy', space: 'moon' };
 const NAMES = Object.keys(LAND), CA = new THREE.Color(), CB = new THREE.Color();
 const seaMat = new THREE.MeshLambertMaterial({ color: 0x2fb3e8 }), sea = put(scene, new THREE.PlaneGeometry(420, 320).rotateX(-Math.PI / 2), seaMat, 0, 0, -70); sea.renderOrder = 10;
 const foamMat = new THREE.MeshBasicMaterial({ color: 0x7fd6f5 }), foam = scatter(scene, paint(new THREE.CircleGeometry(1, 8).rotateX(-Math.PI / 2), 0xffffff), 60, () => ({ x: rand(-80, 100), y: 0.05, z: rand(-60, 12), s: rand(0.7, 2), sx: 2.4, sz: 0.22, ry: 0 }), foamMat);
@@ -82,7 +83,7 @@ g.reset = () => {
   buildLand(0, pick(NAMES)); paintSky(1); g.count('🎈', 0); g.progress(0, '✈️'); place(0, true);
 };
 let mixFrom = null;
-function paintSky(k) { const a = mixFrom ? LAND[mixFrom] : LAND[route[now]], b = LAND[route[now]], m = (u, v) => CA.set(u).lerp(CB.set(v), k).getHexString(); g.sky(`#${m(a.sky[0], b.sky[0])}`, `#${m(a.sky[1], b.sky[1])}`); seaMat.color.set(a.water).lerp(CB.set(b.water), k); foamMat.color.copy(seaMat.color).lerp(CB.set(0xffffff), 0.35); }
+function paintSky(k) { const a = mixFrom ? LAND[mixFrom] : LAND[route[now]], b = LAND[route[now]], m = (u, v) => CA.set(u).lerp(CB.set(v), k).getHexString(); g.sky(`#${m(a.sky[0], b.sky[0])}`, `#${m(a.sky[1], b.sky[1])}`); g.air(AIR[route[now]]); seaMat.color.set(a.water).lerp(CB.set(b.water), k); foamMat.color.copy(seaMat.color).lerp(CB.set(0xffffff), 0.35); }
 function fork() { const three = shuffle(NAMES.filter((n) => n !== route.at(-1))).slice(0, 3), n = forkAt++, go = (i) => { buildLand(n, three[i]); if (g.playing) sfx.whee(); }; if (g.playing) g.choose(three.map((k) => ({ icon: LAND[k].icon })), go); else go(0); }
 function finale() { // the party island, and a wall of balloons in front of it
   const e = LANDS * LEN; for (let k = 0; k < 40; k++) balloon(e + 5 + (k % 8) * 2.6, 4.5 + Math.floor(k / 8) * 2.7 + (k % 2) * 0.7); const land = put(props, isle(route.at(-1)), vcMat, e + 44, 0, -14); land.scale.set(4.5, 2, 3); boss = true;
@@ -97,7 +98,7 @@ function crash(t) {
 
 function place(dt, snap = false) {
   const a = loop > 0 ? (1 - loop) * TAU : 0, R = 3.2; if (!down) { plane.position.set(x + px + Math.sin(a) * R, y + (1 - Math.cos(a)) * R, 0); plane.rotation.z = a + clamp(vy * 0.05, -0.55, 0.55) + dizzy * Math.sin(g.t * 24) * 0.5; plane.rotation.x = dizzy * Math.sin(g.t * 17) * 0.4 - 0.16; }
-  dark.position.set(plane.position.x, 0.5, 0); dark.scale.setScalar(clamp(7 - plane.position.y * 0.25, 2.5, 7)); plane.visible = !(safe > 0 && g.playing && Math.sin(g.t * 26) < -0.4); g.look(x + 9, 10.2, 29, x + 8.5, 8.4, 0, 9, dt, snap); far.position.x = x * 0.92; sea.position.x = x; foam.position.x = Math.floor(x / 60) * 60;
+  g.wake(plane.position, 12, 0, 6); dark.position.set(plane.position.x, 0.5, 0); dark.scale.setScalar(clamp(7 - plane.position.y * 0.25, 2.5, 7)); plane.visible = !(safe > 0 && g.playing && Math.sin(g.t * 26) < -0.4); g.look(x + 9, 10.2, 29, x + 8.5, 8.4, 0, 9, dt, snap); far.position.x = x * 0.92; sea.position.x = x; foam.position.x = Math.floor(x / 60) * 60;
 }
 
 function hit(t, p) {

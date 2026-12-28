@@ -25,7 +25,7 @@ const ROAD = [0x6b7690, 0x8fb4dd, 0xb79cff, 0x5f6f86, 0xc98f6a, 0x7f86c9], KERB 
 /** Somewhere new, with its own bends and hills. */
 function invent() {
   const P = nextPlace(), wild = rand(9, 19); let last = 0;
-  return { sky: P.sky, land: P.land, side: P.side, road: pick(ROAD), kerb: pick(KERB), plants: [[P.plants[0], 60], [pick(P.plants), 30], [P.small[0], 45], ['house', 8]], shape: Array.from({ length: pick([10, 12, 13]) }, () => (last = clamp(rand(-wild, wild), last - 25, last + 25))), hill: rand(1.5, 6.5), wave: [pick([2, 3, 4]), rand(6), pick([4, 5, 6]), rand(6)], wide: rand(1, 1.35) };
+  return { name: P.name, sky: P.sky, land: P.land, side: P.side, road: pick(ROAD), kerb: pick(KERB), plants: [[P.plants[0], 60], [pick(P.plants), 30], [P.small[0], 45], ['house', 8]], shape: Array.from({ length: pick([10, 12, 13]) }, () => (last = clamp(rand(-wild, wild), last - 25, last + 25))), hill: rand(1.5, 6.5), wave: [pick([2, 3, 4]), rand(6), pick([4, 5, 6]), rand(6)], wide: rand(1, 1.35) };
 }
 const land = ground(scene, 0xffffff, 700, 700); land.position.y = -1;
 const track = new THREE.Group(); scene.add(track); const A = new THREE.Vector3(), B = new THREE.Vector3();
@@ -142,7 +142,7 @@ function tumble(c, r) {
 }
 g.reset = () => {
   clearGroup(track); K = buildTrack(invent()); evT = rand(9, 14); bubble.visible = false;
-  g.sky(...K.T.sky); land.material.color.set(K.T.land); clearGroup(racers); clearGroup(podium); podium.visible = false; dark.clear(); lay();
+  g.sky(...K.T.sky); g.air(K.T.name); land.material.color.set(K.T.land); clearGroup(racers); clearGroup(podium); podium.visible = false; dark.clear(); lay();
   state = g.playing ? 'choose' : 'race'; go = 0; finished = 0; order = []; tick = 0; rank = 6; chooseAt = 0; who ??= pick(ANIMALS); ride ??= 'kart';
   const others = shuffle(ANIMALS.filter((k) => k !== who)), types = Object.keys(RIDE); cars = [];
   for (let i = 0; i < 5; i++) cars.push(makeCar(others[i], types[i % 3], PAINT[i + 1], -7 - (i >> 1) * 6, i % 2 ? 3.5 : -3.5, false));
@@ -207,7 +207,7 @@ function drive(c, dt, auto) {
 }
 function place(c, dt) {
   const q = spot(c.s, c.d, S2), o = c.root; o.position.copy(q.pos); o.position.y += c.y + Math.abs(Math.sin(c.s * 0.8 + c.wob)) * 0.05;
-  o.rotation.set(-q.slope - clamp(c.vy * 0.035, -0.3, 0.4) - c.flip * TAU - c.roll * c.roll * TAU, q.h + c.lean * 0.3 + c.spin * c.spin * TAU * 2, -c.lean * (c.type === 'bike' ? 0.45 : 0.13) + (c.rs ?? 0) * c.roll * TAU * 2); o.scale.setScalar(c.size); if (c === me) { bubble.visible = c.shield > 0; if (bubble.visible) { bubble.position.copy(o.position); bubble.position.y += 1.2; } } if (c.roll > 0) o.position.y += Math.sin(c.roll * Math.PI) * 1.2;
+  o.rotation.set(-q.slope - clamp(c.vy * 0.035, -0.3, 0.4) - c.flip * TAU - c.roll * c.roll * TAU, q.h + c.lean * 0.3 + c.spin * c.spin * TAU * 2, -c.lean * (c.type === 'bike' ? 0.45 : 0.13) + (c.rs ?? 0) * c.roll * TAU * 2); o.scale.setScalar(c.size); g.wake(o.position, Math.sin(q.h) * c.v, Math.cos(q.h) * c.v); if (c === me) { bubble.visible = c.shield > 0; if (bubble.visible) { bubble.position.copy(o.position); bubble.position.y += 1.2; } } if (c.roll > 0) o.position.y += Math.sin(c.roll * Math.PI) * 1.2;
   c.sh.position.copy(q.pos); c.sh.position.y += 0.12; c.sh.rotation.set(-q.slope, q.h, 0, 'YXZ'); c.sh.scale.setScalar(clamp(1 - c.y * 0.08, 0.4, 1)); c.a?.update(dt);
 }
 function cam(dt, snap) {

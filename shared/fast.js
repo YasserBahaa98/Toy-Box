@@ -182,6 +182,8 @@ export function makeRenderer(canvas) {
 
   return {
     renderer, resize,
+    /** Whether this phone keeps up well enough for extras like weather. */
+    get rich() { return level >= 3; },
     /** Call with the time given by the animation loop; draw only when it returns true. Aims for a steady 60 a second. */
     due(now) {
       if (prev) { const r = now - prev; if (r > 2 && r < 60 && seen.length < 40) { seen.push(r); if (seen.length === 40) { screen = [...seen].sort((a, b) => a - b)[8]; every = Math.max(1, Math.round(16.6 / screen)); if (screen > 10) every = 1; } } }

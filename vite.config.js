@@ -20,7 +20,7 @@ const commonHead = () => ({
         meta('apple-mobile-web-app-capable', 'yes'),
         meta('apple-mobile-web-app-status-bar-style', 'black-translucent'),
         ...(path.includes('/games/') ? [] : [meta('description', 'Funny 3D games for little hands: draw, drag, build, race and make music. No ads, works offline')]),
-        meta('apple-mobile-web-app-title', 'Game Box'),
+        meta('apple-mobile-web-app-title', 'Game Box B'),
         meta('theme-color', '#3fb8f0'),
         { tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' },
         { tag: 'link', attrs: { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' }, injectTo: 'head' },

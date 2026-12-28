@@ -47,7 +47,7 @@ const world = new THREE.Group(), props = new THREE.Group(); scene.add(world, pro
 const land = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), POND = { water: 0x38b6ee, mud: 0x8a5a34, slime: 0x7ddc3a }, LONG = { axis: 'x', n: 6 };
 let clouds = null;
 function buildWorld() {
-  clearGroup(world); const P = (place_ = nextPlace()); g.sky(...P.sky);
+  clearGroup(world); const P = (place_ = nextPlace()); g.sky(...P.sky); g.air(P.name);
   const ROWS = [[7, -14, P.dirt], [7, 0, P.dirt], [6.99, 0, P.land], [3.4, 0, P.land], [3.39, 0.02, 0xe2ad6b], [-3, 0.02, 0xe2ad6b], [-3.01, 0, P.land], [-8, 0, P.land], [-14, 0, P.side], [-120, 0, P.side]], R = ROWS.length, c = new THREE.Color(), LEN = 110;
   for (let from = 0; from < hs.length - 1; from += LEN) {
     const n = Math.min(LEN, hs.length - 1 - from), pos = [], col = [], idx = [];
@@ -142,7 +142,7 @@ function getUp() { // poof: back on the bike
 
 function place(dt, snap = false) {
   if (!crashT) { bike.position.set(x, y + MID * RIDE[ride].wheel, loop ? (loop.a / TAU - 0.5) * 3 : damp(bike.position.z, 0, 6, dt)); bike.rotation.set(0, 0, rot); bike.scale.set(1 + wob * 0.18, 1 - wob * 0.25, 1); bike.visible = safe <= 0 || Math.sin(g.t * 26) > -0.4; }
-  const p = pitAt(x), h = p ? p.top - 4 : H(x), up = Math.max(0, y - h), big = loop ? 6 : 0;
+  g.wake(bike.position, v, 0); const p = pitAt(x), h = p ? p.top - 4 : H(x), up = Math.max(0, y - h), big = loop ? 6 : 0;
   dark.position.set(bike.position.x, Math.min(h, y) + 0.1, 0); dark.rotation.z = Math.atan(p ? 0 : slope(x)) * 0.8; dark.scale.setScalar(clamp(3.6 - up * 0.2, 1.4, 3.6)); dark.visible = !crashT && !p && !loop;
   g.look(x + 5.5, y * 0.5 + h * 0.5 + 4.2, 21 + Math.min(12, up * 0.7) + big + (event === 'boulder' ? 5 : 0), x + (event === 'boulder' ? 1 : 4.2), y * 0.55 + h * 0.45 + 1.9, 0, 8, dt, snap); clouds.position.x = x * 0.93; clouds.position.y = h * 0.8;
 }

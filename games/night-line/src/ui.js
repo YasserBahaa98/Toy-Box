@@ -1,5 +1,10 @@
 import { SIGN_ICON, SEATS, STATION_NAMES } from './route.js';
-import { burstConfetti } from '../../../shared/confetti.js';
+import { burstConfetti as plainConfetti } from '../../../shared/confetti.js';
+
+let confetti = plainConfetti;
+const burstConfetti = (n) => confetti(n);
+/** Where confetti is drawn: in the game's own picture when it can be (show.js). */
+export const confettiWith = (fn) => { confetti = fn; };
 import { MAX, MAX_TOTAL, STAR2, STAR3 } from './scoring.js';
 
 const $ = (id) => document.getElementById(id);

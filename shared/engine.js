@@ -15,6 +15,8 @@
 // g.level starts at 0 and goes up after every win (remembered), so each round can be a new one.
 //
 // Nothing plays itself: a game that nobody touches waits, and the hint hand comes back. Only the title screen may show a demo.
+// Extras (show.js): g.sparkle(p, colors), g.confetti(n), g.air('snow') = small things floating in the air (the name of a
+// place from places.js, or none), g.wake(p, vx, vz) every frame = something fast stirs that air. Fingers leave stars by themselves.
 // g.oops(text, at) is for crashes and falls: sad sound, shake, a mark against the stars. g.stars() counts them up.
 //
 // Small hands miss buttons, so the WHOLE screen is the button (two buttons: left half / right half).
@@ -24,7 +26,7 @@ import '@fontsource/fredoka/latin-700.css';
 import './engine.css';
 import { initSynth, resume, suspend, isMuted, setMuted } from './synth.js';
 import { sfx, makeMusic } from './sfx.js';
-import { burstConfetti } from './confetti.js';
+import { makeShow } from './show.js';
 import { clamp, damp } from './math.js';
 import { read, write } from './save.js';
 
@@ -43,6 +45,8 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.3, far);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xcfcbe0, 2.0));
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.1); sun.position.set(-20, 40, 25); scene.add(sun);
+
+  const show = makeShow(scene, camera);
 
   function resize() {
     picture.resize();
@@ -100,7 +104,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     get choosing() { return !!choice; },
     shake(amount = 0.4) { shake = Math.max(shake, amount); },
     slowmo(speed = 0.3, sec = 0.6) { slow = speed; slowLeft = sec; },
-    confetti: burstConfetti,
+    confetti: show.confetti, sparkle: show.sparkle, air: show.air, wake: show.wake,
     /** Run fn after some game time (stops with the game, is dropped on replay). */
     later(sec, fn) { timers.push({ left: sec, fn }); },
     /** Smooth chase camera: eased position + target. snap = jump there. */
@@ -116,7 +120,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     win(stars = 3) {
       if (g.state !== 'playing') return;
       [...winBox.querySelectorAll('.stars b')].forEach((e, i) => e.classList.toggle('no', i >= stars));
-      g.state = 'won'; g.level++; write(`${id}.level`, g.level); letGo(); burstConfetti(200); sfx.jingle();
+      g.state = 'won'; g.level++; write(`${id}.level`, g.level); letGo(); show.confetti(200); sfx.jingle();
       hud.classList.add('off'); pads.forEach((p) => p.classList.add('off')); hand.classList.add('off');
       setTimeout(() => { if (g.state === 'won') { winBox.classList.remove('off'); winAt = performance.now(); } }, 1500);
     },
@@ -149,11 +153,12 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
   addEventListener('pointerdown', (e) => {
     if (e.target.closest?.('button, a')) return;
     if (choice) return;
+    show.touch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     const key = e.target.closest?.('.pad.tap')?.dataset.key ?? sides[sides.length > 1 && e.clientX > innerWidth / 2 ? 1 : 0].key;
     pointers.set(e.pointerId, key); if (key === 'drag') point(e); down(key);
   });
   const point = (e) => { g.finger.on = g.playing; g.finger.x = (e.clientX / innerWidth) * 2 - 1; g.finger.y = 1 - (e.clientY / innerHeight) * 2; };
-  if (drag) addEventListener('pointermove', (e) => { if (pointers.get(e.pointerId) === 'drag') point(e); });
+  if (drag) addEventListener('pointermove', (e) => { if (pointers.get(e.pointerId) === 'drag') { point(e); show.touch(g.finger.x, g.finger.y, true); } });
   const lift = (e) => { const key = pointers.get(e.pointerId); if (key === undefined) return; pointers.delete(e.pointerId); if (key === 'drag' && ![...pointers.values()].includes(key)) g.finger.on = false; if (![...pointers.values()].includes(key)) up(key); };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', letGo);
   document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
@@ -186,7 +191,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     g.t += dt; g.idle = keys.some((k) => g.held[k]) ? 0 : g.idle + dt; // a resting thumb is still playing
     if (g.playing && g.idle > 5 && hand.classList.contains('off')) hand.classList.remove('off'); // "your turn!"
     for (const t of [...timers]) if ((t.left -= dt) <= 0) { timers.splice(timers.indexOf(t), 1); t.fn(); }
-    g.update(dt);
+    g.update(dt); show.update(dt, picture.rich);
     if (g.playing) music_(dt);
     shake = Math.max(0, shake - dt * 1.6);
     // tall (portrait) screens would crop the sides: widen the view to keep them
@@ -198,7 +203,7 @@ export function createGame({ id, title, sky = ['#4fc3f7', '#e3f7ff'], buttons = 
     if (!picture.due(now)) return;
     const gap = now - (last || now); last = now;
     picture.stats?.begin();
-    step(clamp(gap / 1000, 0, 0.05));
+    step(clamp(gap / 1000, 0, 0.05)); show.frame(clamp(gap / 1000, 0, 0.05));
     renderer.render(scene, camera);
     picture.stats?.end();
   }

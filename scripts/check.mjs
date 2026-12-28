@@ -1,7 +1,9 @@
 // Opens every game in a real browser and fails if one is broken. Run by `npm run check` and before every deploy.
-//   node scripts/check.mjs [game ids...] [--thumbs] [--shots DIR]
+//   node scripts/check.mjs [game ids...] [--thumbs] [--shots DIR] [--classic]
+// --classic plays with the plain JavaScript effects that browsers without Blood's WebAssembly get.
 // For each game, at phone and tablet size: no errors, starts from its play button, home button reachable, buttons
 // on screen, drawing work within budget. Games on shared/engine.js are also played to the end, twice, and must not win when nobody touches them.
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { availableParallelism } from 'node:os';
@@ -43,15 +45,19 @@ const PORT = Number(process.env.PORT ?? 4199); // set PORT to run two checks sid
 const server = await preview({ preview: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
 const base = `http://127.0.0.1:${PORT}/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const problems = [], rows = Object.fromEntries(ids.map((id) => [id, { game: id }]));
+const classic = args.includes('--classic'), problems = [], rows = Object.fromEntries(ids.map((id) => [id, { game: id }]));
 const bad = (where, what) => { problems.push(`${where}: ${what}`); };
+
+// the built effects core must belong to the Blood source next to it
+const source = createHash('sha256').update(readFileSync('blood/spark/spark.blood', 'utf8').replaceAll('\r\n', '\n')).digest('hex');
+if (!readFileSync('shared/spark.wasm.js', 'utf8').includes(source)) bad('blood', 'shared/spark.wasm.js is older than blood/spark/spark.blood: run `npm run blood`');
 
 async function open(path, [width, height], where, opts = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: shotsAt ? 1 : 0.5, hasTouch: true, isMobile: true, serviceWorkers: 'block', ...opts });
   page.on('pageerror', (e) => bad(where, e.stack?.split('\n').slice(0, 3).join(' ') || e.message));
   page.on('console', (m) => { if (m.type() === 'error') bad(where, m.text()); });
   page.on('response', (r) => { if (r.status() >= 400) bad(where, `${r.status()} ${r.url()}`); });
-  await page.addInitScript(spy); await page.addInitScript(player); await page.goto(base + path); return page;
+  if (classic) await page.addInitScript(() => localStorage.setItem('toybox.effects', '"classic"')); await page.addInitScript(spy); await page.addInitScript(player); await page.goto(base + path); return page;
 }
 const shot = async (page, name) => { if (shotsAt) { mkdirSync(shotsAt, { recursive: true }); await page.screenshot({ path: `${shotsAt}/${name}.png` }); } };
 // real taps on a loaded software renderer can be slow, so press the button directly

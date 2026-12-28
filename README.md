@@ -22,6 +22,22 @@ One page with a grid of games, one app to install, no ads, no accounts. All art 
 | Night Line | Drive a night train on a new railway every trip. Blow the horn for animals on the track, and don't go too fast ([details](games/night-line/README.md)) |
 | Dino Feast | Fly a cockatoo, feed baby dinosaurs, and fool the grumpy pterosaur with a stunt ([details](games/dino-feast/README.md)) |
 
+## Blood edition (branch `blood-edition`)
+
+A second release of the whole box. The normal one is on `main` and is not touched by this branch.
+
+What is different: bits, puffs, confetti and sparkles are moved by a small WebAssembly core written in
+[Blood](https://github.com/anomalyco/blood) (`blood/spark/spark.blood`). That pays for more to look at: petals, snow, leaves,
+embers or fireflies that fit each place and get stirred by whatever drives past, glowing stars when something pops, stars
+under small fingers, and confetti drawn inside the game instead of on a second layer over the screen. The games
+themselves, their rules and their physics are the same JavaScript as before. If the core can't start, the old effects are used.
+
+* **Try it:** `git switch blood-edition`, then `npm run dev`. Online, `main`'s workflow can put it at `/game-box/blood/`, next to the normal one.
+* **Go back:** the normal edition stays at its own address the whole time. To take this one offline, remove the "Blood edition"
+  step from `.github/workflows` on `main`. The two keep separate offline files; stars and settings are shared.
+* **Changing the core:** edit `blood/spark/spark.blood`, run `npm run blood` (needs Blood; Linux, macOS or WSL) and commit
+  `shared/spark.wasm.js` with it. Playing, checking and publishing don't need Blood.
+
 ## Commands
 
 ```bash
@@ -30,6 +46,7 @@ npm run dev                              # http://localhost:5173
 npm run check                            # build, then open and play every game; fails if one is broken
 npm run new-game -- my-game "My Game"    # start a new game (add --blank for an empty page)
 npm run thumbs -- my-game                # take its picture for the grid
+npm run blood                            # rebuild the effects core after changing blood/spark (needs Blood)
 ```
 
 Pushing to `main` runs the check and then publishes to GitHub Pages. If the check fails, the last good version stays online.

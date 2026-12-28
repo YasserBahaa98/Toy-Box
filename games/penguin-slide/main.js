@@ -69,7 +69,7 @@ g.release = (key) => { if (key === 'drag') last = null; };
 
 // ---------------------------------------------------------------- a round
 g.reset = () => {
-  { const [a, b, c] = looks(); g.sky(a, b); sea.material.color.set(c); front.material.color.set(c).offsetHSL(0, 0, -0.08); } clearGroup(sets); fishC.clear(); flock.clear(); pals.length = 0; for (const l of lines) erase(l); lines = []; walls = []; const m = Math.random() < 0.5 ? -1 : 1; shark.visible = pecker.visible = false;
+  { const [a, b, c] = looks(); g.sky(a, b); g.air('snow'); sea.material.color.set(c); front.material.color.set(c).offsetHSL(0, 0, -0.08); } clearGroup(sets); fishC.clear(); flock.clear(); pals.length = 0; for (const l of lines) erase(l); lines = []; walls = []; const m = Math.random() < 0.5 ? -1 : 1; shark.visible = pecker.visible = false;
   S = [0, 1, 2, 3].map((i) => { const s = invent(i);
     const x0 = i * GAP, q = { ...s, x0, dir: m, from: [x0 + s.from[0] * m, s.from[1]], pool: [x0 + s.pool[0] * m, s.pool[1]], way: s.way.map(([x, y]) => [x0 + x * m, y]), home: [] };
     put(sets, floe(9, 16), vcMat, q.from[0] - m * 2.5, s.from[1], 0); const ig = put(sets, igloo, vcMat, q.from[0] - m * 4.6, s.from[1], -0.8); if (m < 0) ig.rotation.y = Math.PI;

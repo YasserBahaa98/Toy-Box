@@ -14,7 +14,7 @@ import { Grump } from '../actors/grump.js';
 import { CREST_COLORS } from '../actors/lucky.js';
 import { Sound } from '../audio/sound.js';
 import { Fx } from '../ui/fx.js';
-import { burstConfetti } from '../../../../shared/confetti.js';
+import { makeShow } from '../../../../shared/show.js';
 import { isMuted, setMuted } from '../../../../shared/synth.js';
 import { Hud } from '../ui/hud.js';
 import { ICONS } from '../ui/icons.js';
@@ -72,7 +72,8 @@ export class Game {
     this.weather = new Weather(scene, this.world, { hemi, sun });
     this.particles = new Particles(scene);
     this.fx = new Fx(document.getElementById('fx'), this.camera);
-    this.confetti = { burst: burstConfetti };
+    this.show = makeShow(scene, this.camera);
+    this.confetti = { burst: this.show.confetti };
     this.input = new Input(document.getElementById('controls'));
     this.ctx = { anim: this.anim, sound: this.sound, world: this.world, particles: this.particles, fx: this.fx, scene };
 
@@ -148,7 +149,7 @@ export class Game {
     this.world.update(dt, t);
     this.weather.update(dt, t, this.player.pos, this.camera, this.state === 'title' ? null : this.sound);
     this.bugs.glowBoost = this.weather.dusk;
-    this.particles.update(dt);
+    this.particles.update(dt); this.show.update(dt); this.show.frame(dt);
     this.fx.update(dt);
     if (draw) this.renderer.render(this.scene, this.camera);
   }

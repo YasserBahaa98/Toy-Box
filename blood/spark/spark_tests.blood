@@ -1,0 +1,160 @@
+/// Tests for the effects core: `blood test` here, or `npm run blood` in the game.
+namespace spark_tests
+
+const CAP: u64 = 16
+
+fn pool() -> Vec<f32> { Vec.filled(CAP * spark.FIELDS, 0.0) }
+
+/// A spawn with every number zero but life 1, size 1 and one white colour.
+fn plain() -> Vec<f32> {
+    let p: Vec<f32> = Vec.filled(spark.SPAWN, 0.0)
+    p[14] = 1.0
+    p[16] = 1.0
+    p[22] = -1000.0
+    p[26] = 1.0
+    p[27] = 1.0
+    p[28] = 1.0
+    p[29] = 1.0
+    p[30] = 1.0
+    p
+}
+
+fn near(a: f32, b: f32) -> bool { (a - b).abs() < 0.001 }
+
+test "a spawned particle falls, ages and ends" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    let none: Vec<f32> = []
+    let p = plain()
+    p[1] = 5.0
+    p[6] = 2.0
+    p[20] = 10.0
+    assert spark.spawn(mut st, mut head, p, 1) == 1
+    assert spark.step(mut st, mut head, none, 0.5, 0.0) == 1
+    assert near(st[0], 1.0)
+    assert near(st[CAP], 2.5)
+    assert spark.step(mut st, mut head, none, 0.6, 0.0) == 0
+}
+
+test "a full pool reuses old particles and never grows past its size" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    assert spark.spawn(mut st, mut head, plain(), 40) == 16
+}
+
+test "when one ends the last takes its place" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    let none: Vec<f32> = []
+    let p = plain()
+    p[14] = 0.1
+    spark.spawn(mut st, mut head, p, 3)
+    p[0] = 9.0
+    p[14] = 2.0
+    spark.spawn(mut st, mut head, p, 2)
+    assert spark.step(mut st, mut head, none, 0.2, 0.0) == 2
+    assert near(st[0], 9.0)
+    assert near(st[1], 9.0)
+}
+
+test "a bounce stays above the floor and loses speed" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    let none: Vec<f32> = []
+    let p = plain()
+    p[1] = 0.1
+    p[7] = -4.0
+    p[22] = 0.0
+    spark.spawn(mut st, mut head, p, 1)
+    spark.step(mut st, mut head, none, 0.1, 0.0)
+    assert near(st[CAP], 0.0)
+    assert near(st[CAP * 4], 1.8)
+}
+
+test "light particles are swept along by a mover, heavy ones are not" {
+    let heavy = pool()
+    let light = pool()
+    let a: Vec<u32> = [0, 0, 7]
+    let b: Vec<u32> = [0, 0, 7]
+    let mover: Vec<f32> = [0.0, 0.0, 0.0, 30.0, 0.0, 3.0]
+    let p = plain()
+    spark.spawn(mut heavy, mut a, p, 1)
+    p[24] = 1.0
+    spark.spawn(mut light, mut b, p, 1)
+    spark.step(mut heavy, mut a, mover, 0.016, 0.0)
+    spark.step(mut light, mut b, mover, 0.016, 0.0)
+    assert near(heavy[CAP * 3], 0.0)
+    assert light[CAP * 3] > 1.0
+}
+
+test "sprites carry place, kind and a fading alpha" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    let none: Vec<f32> = []
+    let out: Vec<f32> = Vec.filled(CAP * 12, 0.0)
+    let p = plain()
+    p[0] = 3.0
+    p[25] = 2.0
+    spark.spawn(mut st, mut head, p, 1)
+    spark.step(mut st, mut head, none, 0.5, 0.0)
+    assert spark.sprites(st, head, mut out) == 1
+    assert near(out[0], 3.0)
+    assert out[7] >= 32.0 && out[7] < 38.3
+    assert near(out[11], 0.75)
+}
+
+test "solid shapes get a turned and scaled matrix" {
+    let st = pool()
+    let head: Vec<u32> = [0, 0, 7]
+    let mats: Vec<f32> = Vec.filled(CAP * 16, 0.0)
+    let colours: Vec<f32> = Vec.filled(CAP * 3, 0.0)
+    let p = plain()
+    p[16] = 2.0
+    spark.spawn(mut st, mut head, p, 1)
+    assert spark.solids(st, head, mut mats, mut colours) == 1
+    let len = (mats[0] * mats[0] + mats[1] * mats[1] + mats[2] * mats[2]).sqrt()
+    assert near(len, 2.0)
+    assert near(colours[1], 1.0)
+}
+
+test "the quick turn is close to sine and cosine and always one long" {
+    for i in 0..64 {
+        let x = i.to_f32() / 32.0 - 1.0
+        let (s, c) = spark.quick_turn(x)
+        let (es, ec) = std.f32.sin_cos(x * 6.2831855)
+        assert near(s * s + c * c, 1.0)
+        assert (s - es).abs() < 0.08
+        assert (c - ec).abs() < 0.08
+    }
+}
+
+test "motes never leave their box and are blown by a mover" {
+    let st: Vec<f32> = Vec.filled(64 * spark.MOTE, 0.0)
+    let head: Vec<u32> = [0, 0, 1]
+    let out: Vec<f32> = Vec.filled(64 * 4, 0.0)
+    spark.motes_reset(mut st, mut head, 20.0, 10.0, 5)
+    let air: Vec<f32> = [1.0, -1.0, 0.0, 1.0, 20.0, 10.0, 1.5]
+    let mover: Vec<f32> = [130.0, 5.0, -70.0, 30.0, 0.0, 6.0]
+    for t in 0..200 {
+        assert spark.motes(mut st, mover, air, 0.016, t.to_f32() * 0.016, mut out) == 64
+    }
+    let fastest: f32 = 0.0
+    for i in 0..64 {
+        assert out[i * 4] >= 0.0 && out[i * 4] <= 20.0
+        assert out[i * 4 + 1] >= 0.0 && out[i * 4 + 1] <= 10.0
+        assert out[i * 4 + 2] >= 0.0 && out[i * 4 + 2] <= 20.0
+        fastest = fastest.max(st[64 * 3 + i])
+    }
+    assert fastest > 5.0
+}
+
+test "a light trail fades from its old end and then is gone" {
+    let st: Vec<f32> = Vec.filled(4 * spark.PIECE, 0.0)
+    let head: Vec<u32> = [0, 0, 1]
+    let out: Vec<f32> = Vec.filled(4 * 12, 0.0)
+    let p: Vec<f32> = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.4, 0.5, 0.5, 1.0, 0.0, 0.0]
+    spark.trail_add(mut st, mut head, p)
+    assert spark.trail(mut st, 0.2, 0.1, mut out) == 1
+    assert out[3] < out[7]
+    assert spark.trail(mut st, 0.2, 0.5, mut out) == 0
+}

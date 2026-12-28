@@ -1,0 +1,5 @@
+Package {
+    name: "spark"
+    version: "1.0.0"
+    ffi: Ffi { symbols: ["spark_*"] }
+}

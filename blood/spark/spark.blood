@@ -1,0 +1,440 @@
+/// Spark: the effects core shared by Tilt Rally and Game Box, compiled to WebAssembly.
+///
+/// JavaScript owns the memory (it asks for it once, at start) and calls these functions once a frame. Every pool
+/// is a "structure of arrays": all x values, then all y values, and so on, so four particles move per instruction.
+/// The results are written straight into the arrays the graphics card reads: nothing is allocated while playing.
+namespace spark
+
+// ---------------------------------------------------------------- four numbers at a time
+
+/// The same number four times.
+@inline(always)
+fn quad(x: f32) -> simd<f32, 4> { std.simd.f32x4.splat(x) }
+
+/// Four neighbours from a list.
+@inline(always)
+fn get(xs: [f32], at: u64) -> simd<f32, 4> { std.simd.f32x4.load_slice(xs, at) }
+
+/// Write four neighbours to a list.
+@inline(always)
+fn put(v: simd<f32, 4>, mut xs: [f32], at: u64) { std.simd.f32x4.store_slice(v, mut xs, at) }
+
+/// Per lane: t where m is true, else f.
+@inline(always)
+fn either(m: simd<bool, 4>, t: simd<f32, 4>, f: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.select(m, t, f) }
+
+/// Write four separate numbers to a list.
+@inline(always)
+fn row(a: f32, b: f32, c: f32, d: f32, mut xs: [f32], at: u64) { put(std.simd.f32x4.from_array([a, b, c, d]), mut xs, at) }
+
+// ---------------------------------------------------------------- one particle's fields, each `cap` values long
+const X: u64 = 0
+const Y: u64 = 1
+const Z: u64 = 2
+const VX: u64 = 3
+const VY: u64 = 4
+const VZ: u64 = 5
+const LIFE: u64 = 6
+const INV: u64 = 7
+const SIZE: u64 = 8
+const GROW: u64 = 9
+const DRAG: u64 = 10
+const GRAV: u64 = 11
+const ROT: u64 = 12
+const SPIN: u64 = 13
+const RED: u64 = 14
+const GREEN: u64 = 15
+const BLUE: u64 = 16
+const KIND: u64 = 17
+const FLOOR: u64 = 18
+const STRETCH: u64 = 19
+const TURB: u64 = 20
+const ALPHA: u64 = 21
+/// How many floats one particle takes.
+pub const FIELDS: u64 = 22
+
+// ---------------------------------------------------------------- what one spawn call carries (see spawn)
+/// How many floats describe a spawn.
+pub const SPAWN: u64 = 44
+/// How many floats describe something that pushes the air: x, y, z, speed x, speed z, reach.
+const MOVER: u64 = 6
+/// How many floats one drifting mote takes.
+pub const MOTE: u64 = 7
+/// How many floats one piece of a light trail takes.
+pub const PIECE: u64 = 12
+
+/// The smaller of two counts.
+fn least(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
+const TAU: f32 = 6.2831855
+
+/// The next random number, 0 up to 1. head[2] holds the state and is never 0.
+@overflow(wrap)
+fn rnd(mut head: [u32]) -> f32 {
+    let s: u32 = head[2]
+    s = s ^ (s << 13)
+    s = s ^ (s >> 17)
+    s = s ^ (s << 5)
+    head[2] = s
+    (s >> 8).to_f32() * 0.000000059604645
+}
+
+/// A random number between -k and k.
+fn spread(mut head: [u32], k: f32) -> f32 {
+    if k == 0.0 { 0.0 } else { (rnd(mut head) * 2.0 - 1.0) * k }
+}
+
+/// Start a pool: no particles, and its own random numbers. head = [alive, oldest slot, random state].
+@export("spark_reset")
+pub fn reset(mut head: [u32], seed: u32) {
+    head[0] = 0
+    head[1] = 0
+    head[2] = if seed == 0 { 1 } else { seed }
+}
+
+/// Add n particles that share one description. When the pool is full, old ones are reused.
+///
+/// p: 0 position(3), 3 position spread(3), 6 speed(3), 9 speed spread(3), 12 ring speed, 13 ring radius, 14 life,
+/// 15 life spread, 16 size, 17 size spread, 18 grow, 19 drag, 20 gravity, 21 spin spread, 22 floor, 23 stretch,
+/// 24 swirl, 25 kind, 26 alpha, 27 number of colours, 28 colours(4 x 3), 40 ball speed, 41 ball lift.
+@export("spark_spawn")
+pub fn spawn(mut st: [f32], mut head: [u32], p: [f32], n: u32) -> u32 {
+    let cap = st.len() / FIELDS
+    if cap == 0 || p.len() < SPAWN { return 0 }
+    let colours = least(p[27].max(1.0).to_u64(), 4)
+    for i in 0..n {
+        let at: u64 = 0
+        if head[0].to_u64() < cap {
+            at = head[0].to_u64()
+            head[0] = head[0] + 1
+        } else {
+            at = head[1].to_u64() % cap
+            head[1] = ((at + 1) % cap).to_u32()
+        }
+        let turn = i.to_f32() / n.to_f32() * TAU + spread(mut head, 0.15)
+        let (sn, cs) = std.f32.sin_cos(turn)
+        // a direction anywhere on a ball, for blasts
+        let up = spread(mut head, 1.0)
+        let (bs, bc) = std.f32.sin_cos(rnd(mut head) * TAU)
+        let flat = (1.0 - up * up).max(0.0).sqrt()
+        let ball = p[40] * (0.55 + rnd(mut head) * 0.45)
+        st[X * cap + at] = p[0] + spread(mut head, p[3]) + cs * p[13]
+        st[Y * cap + at] = p[1] + spread(mut head, p[4])
+        st[Z * cap + at] = p[2] + spread(mut head, p[5]) + sn * p[13]
+        st[VX * cap + at] = p[6] + spread(mut head, p[9]) + cs * p[12] + bc * flat * ball
+        st[VY * cap + at] = p[7] + spread(mut head, p[10]) + up * ball + p[41]
+        st[VZ * cap + at] = p[8] + spread(mut head, p[11]) + sn * p[12] + bs * flat * ball
+        let life = (p[14] + spread(mut head, p[15])).max(0.02)
+        st[LIFE * cap + at] = life
+        st[INV * cap + at] = 1.0 / life
+        st[SIZE * cap + at] = (p[16] + spread(mut head, p[17])).max(0.005)
+        st[GROW * cap + at] = p[18]
+        st[DRAG * cap + at] = p[19]
+        st[GRAV * cap + at] = p[20]
+        st[ROT * cap + at] = rnd(mut head) * TAU
+        st[SPIN * cap + at] = spread(mut head, p[21])
+        let c = 28 + least((rnd(mut head) * colours.to_f32()).to_u64(), colours - 1) * 3
+        st[RED * cap + at] = p[c]
+        st[GREEN * cap + at] = p[c + 1]
+        st[BLUE * cap + at] = p[c + 2]
+        st[KIND * cap + at] = p[25]
+        st[FLOOR * cap + at] = p[22]
+        st[STRETCH * cap + at] = p[23]
+        st[TURB * cap + at] = p[24]
+        st[ALPHA * cap + at] = p[26]
+    }
+    head[0]
+}
+
+/// A cheap wave between -1 and 1 that repeats every 2: what makes smoke curl.
+@inline(always)
+fn wave(x: simd<f32, 4>) -> simd<f32, 4> {
+    let half = x * quad(0.5)
+    let f = half - std.simd.i32x4.to_f32(std.simd.f32x4.to_i32(half))
+    let t = f * quad(2.0) // -2 to 2, a whole wave every 2
+    let a = std.simd.f32x4.abs(t)
+    t * (quad(2.0) - a)
+}
+
+/// Move every particle by dt seconds: drag, gravity, swirl, the air pushed by movers, and bouncing on the floor.
+/// Particles whose time is up are removed. Returns how many are left.
+@export("spark_step")
+pub fn step(mut st: [f32], mut head: [u32], movers: [f32], dt: f32, time: f32) -> u32 {
+    let cap = st.len() / FIELDS
+    let n = least(head[0].to_u64(), cap)
+    let zero = quad(0.0)
+    let one = quad(1.0)
+    let vdt = quad(dt)
+    let half = quad(0.5)
+    let clock = quad(time)
+    let pushes = movers.len() / MOVER
+    let i: u64 = 0
+    while i < n {
+        let x = get(st, X * cap + i)
+        let y = get(st, Y * cap + i)
+        let z = get(st, Z * cap + i)
+        let vx = get(st, VX * cap + i)
+        let vy = get(st, VY * cap + i)
+        let vz = get(st, VZ * cap + i)
+        let grav = get(st, GRAV * cap + i)
+        let swirl = get(st, TURB * cap + i)
+        let d = get(st, DRAG * cap + i) * vdt
+        let keep = one / (one + d + d * d * half) // very close to exp(-d)
+        vx = vx * keep
+        vy = vy * keep - grav * vdt
+        vz = vz * keep
+        let s = swirl * vdt
+        vx = vx + wave(z * quad(0.45) + clock) * s
+        vy = vy + wave(x * quad(0.6) - clock) * s * half
+        vz = vz + wave(x * quad(0.45) + y * quad(0.7) + clock) * s
+        let light = std.simd.f32x4.min(swirl, one)
+        for m in 0..pushes {
+            let o = m * MOVER
+            let dx = x - quad(movers[o])
+            let dy = y - quad(movers[o + 1])
+            let dz = z - quad(movers[o + 2])
+            let reach = movers[o + 5]
+            let near = std.simd.f32x4.max(zero, one - (dx * dx + dy * dy + dz * dz) * quad(1.0 / (reach * reach)))
+            let k = std.simd.f32x4.min(one, near * light * quad(dt * 7.0))
+            vx = vx + (quad(movers[o + 3] * 0.55) - vx) * k + dx * k
+            vy = vy + near * light * vdt * quad(4.0)
+            vz = vz + (quad(movers[o + 4] * 0.55) - vz) * k + dz * k
+        }
+        x = x + vx * vdt
+        y = y + vy * vdt
+        z = z + vz * vdt
+        // a bounce that loses speed
+        let floor = get(st, FLOOR * cap + i)
+        let hit = y < floor
+        y = either(hit, floor, y)
+        vy = either(hit, vy * quad(-0.45), vy)
+        vx = either(hit, vx * quad(0.7), vx)
+        vz = either(hit, vz * quad(0.7), vz)
+        let spin = get(st, SPIN * cap + i)
+        spin = either(hit, spin * quad(0.6), spin)
+        put(x, mut st, X * cap + i)
+        put(y, mut st, Y * cap + i)
+        put(z, mut st, Z * cap + i)
+        put(vx, mut st, VX * cap + i)
+        put(vy, mut st, VY * cap + i)
+        put(vz, mut st, VZ * cap + i)
+        put(spin, mut st, SPIN * cap + i)
+        put(get(st, ROT * cap + i) + spin * vdt, mut st, ROT * cap + i)
+        put(get(st, LIFE * cap + i) - vdt, mut st, LIFE * cap + i)
+        i = i + 4
+    }
+    // the last living one takes the place of each that ended, so the living stay packed at the front
+    let live = n
+    let j: u64 = 0
+    while j < live {
+        if st[LIFE * cap + j] > 0.0 {
+            j = j + 1
+        } else {
+            live = live - 1
+            for f in 0..FIELDS { st[f * cap + j] = st[f * cap + live] }
+        }
+    }
+    head[0] = live.to_u32()
+    head[0]
+}
+
+/// Write what the sprite shader draws, 12 floats each: position and size; speed x stretch, and kind x 16 + turn; colour and alpha.
+/// Kinds 0 (soft) and 5 (smoke) fade evenly; the rest stay bright and go out late. Stars (1) shrink too.
+@export("spark_sprites")
+pub fn sprites(st: [f32], head: [u32], mut out: [f32]) -> u32 {
+    let cap = st.len() / FIELDS
+    let n = least(least(head[0].to_u64(), cap), out.len() / 12)
+    for i in 0..n {
+        let age = (1.0 - st[LIFE * cap + i] * st[INV * cap + i]).max(0.0).min(1.0)
+        let kind = st[KIND * cap + i]
+        let size = st[SIZE * cap + i] * (1.0 + st[GROW * cap + i] * age)
+        if kind == 1.0 { size = size * (1.0 - age * 0.6) }
+        let fade = if kind == 0.0 { 1.0 - age } else if kind == 5.0 { (1.0 - age) * (age * 10.0).min(1.0) } else { 1.0 - age * age }
+        let pull = st[STRETCH * cap + i]
+        let turn = st[ROT * cap + i] * 0.15915494
+        turn = (turn - turn.floor()) * TAU
+        let o = i * 12
+        row(st[X * cap + i], st[Y * cap + i], st[Z * cap + i], size.max(0.005), mut out, o)
+        row(st[VX * cap + i] * pull, st[VY * cap + i] * pull, st[VZ * cap + i] * pull, kind * 16.0 + turn, mut out, o + 4)
+        row(st[RED * cap + i], st[GREEN * cap + i], st[BLUE * cap + i], st[ALPHA * cap + i] * fade, mut out, o + 8)
+    }
+    n.to_u32()
+}
+
+/// Sine and cosine of a whole number of turns, near enough for spinning crumbs, and always exactly one long together
+/// (so a shape never stretches as it turns).
+@inline(always)
+fn quick_turn(x: f32) -> (f32, f32) {
+    let t = (x - x.floor()) * 2.0 - 1.0
+    let q = if t < 0.5 { t + 0.5 } else { t - 1.5 }
+    let s = t * (1.0 - t.abs())
+    let c = q * (1.0 - q.abs())
+    let k = 1.0 / (s * s + c * c).sqrt()
+    (-s * k, -c * k)
+}
+
+/// Write a 4x4 matrix and a colour for each particle, for solid shapes (chips, puffs of smoke) drawn as many copies.
+@export("spark_solids")
+pub fn solids(st: [f32], head: [u32], mut mats: [f32], mut colours: [f32]) -> u32 {
+    let cap = st.len() / FIELDS
+    let n = least(least(head[0].to_u64(), cap), least(mats.len() / 16, colours.len() / 3))
+    for i in 0..n {
+        let left = (st[LIFE * cap + i] * st[INV * cap + i]).max(0.0).min(1.0)
+        let grow = st[GROW * cap + i]
+        let size = st[SIZE * cap + i]
+        let s = if grow > 0.0 { size * (1.0 + (1.0 - left) * grow) * (left * 2.5).min(1.0) } else { size * (left * 3.0).min(1.0) }
+        let r = st[ROT * cap + i] * 0.15915494
+        let (b, a) = quick_turn(r)
+        let (d, c) = quick_turn(r * 0.7)
+        let o = i * 16
+        row(c * s, b * d * s, -a * d * s, 0.0, mut mats, o)
+        row(0.0, a * s, b * s, 0.0, mut mats, o + 4)
+        row(d * s, -b * c * s, a * c * s, 0.0, mut mats, o + 8)
+        row(st[X * cap + i], st[Y * cap + i], st[Z * cap + i], 1.0, mut mats, o + 12)
+        colours[i * 3] = st[RED * cap + i]
+        colours[i * 3 + 1] = st[GREEN * cap + i]
+        colours[i * 3 + 2] = st[BLUE * cap + i]
+    }
+    n.to_u32()
+}
+
+// ---------------------------------------------------------------- weather: motes that fill the air and repeat in every direction
+
+/// Scatter motes evenly through a box (wide x high x wide). The shader repeats the box around each camera.
+@export("spark_motes_reset")
+pub fn motes_reset(mut st: [f32], mut head: [u32], wide: f32, high: f32, seed: u32) {
+    reset(mut head, seed)
+    let cap = st.len() / MOTE
+    for i in 0..cap {
+        st[i] = rnd(mut head) * wide
+        st[cap + i] = rnd(mut head) * high
+        st[cap * 2 + i] = rnd(mut head) * wide
+        st[cap * 3 + i] = 0.0
+        st[cap * 4 + i] = 0.0
+        st[cap * 5 + i] = 0.0
+        st[cap * 6 + i] = rnd(mut head)
+    }
+}
+
+/// Bring a coordinate back into 0 up to size (it never leaves by more than one box a frame).
+@inline(always)
+fn wrap(x: simd<f32, 4>, size: f32) -> simd<f32, 4> {
+    let s = quad(size)
+    let up = either(x < quad(0.0), x + s, x)
+    either(up >= s, up - s, up)
+}
+
+/// The shortest way between two points in a world that repeats every `size`.
+@inline(always)
+fn shortest(d: simd<f32, 4>, size: f32) -> simd<f32, 4> {
+    let s = quad(size)
+    let h = quad(size * 0.5)
+    let a = either(d > h, d - s, d)
+    either(a < quad(-size * 0.5), a + s, a)
+}
+
+fn inside(x: f32, size: f32) -> f32 {
+    let q = x / size
+    (q - q.floor()) * size
+}
+
+/// Drift every mote with the wind, swirling, and swept along by whatever drives through. out: x, y, z, own number (0 to 1).
+/// air = [wind x, wind y, wind z, swirl, wide, high, how fast they settle back to the wind].
+@export("spark_motes")
+pub fn motes(mut st: [f32], movers: [f32], air: [f32], dt: f32, time: f32, mut out: [f32]) -> u32 {
+    let cap = st.len() / MOTE
+    if air.len() < 7 { return 0 }
+    let wide = air[4]
+    let high = air[5]
+    let one = quad(1.0)
+    let zero = quad(0.0)
+    let vdt = quad(dt)
+    let clock = quad(time)
+    let settle = quad((air[6] * dt).min(1.0))
+    let swirl = quad(air[3])
+    // whole waves in each box, so the swirl has no seam where the box repeats
+    let kx = quad(6.0 / wide)
+    let ky = quad(4.0 / high)
+    let pushes = movers.len() / MOVER
+    let i: u64 = 0
+    while i + 4 <= cap {
+        let x = get(st, i)
+        let y = get(st, cap + i)
+        let z = get(st, cap * 2 + i)
+        let vx = get(st, cap * 3 + i)
+        let vy = get(st, cap * 4 + i)
+        let vz = get(st, cap * 5 + i)
+        let own = get(st, cap * 6 + i)
+        let pace = quad(0.6) + own * quad(0.8)
+        let gx = quad(air[0]) * pace + wave(z * kx + clock * quad(0.5) + own) * swirl
+        let gy = quad(air[1]) * pace + wave(x * kx + clock * quad(0.7) + own * quad(2.0)) * swirl * quad(0.4)
+        let gz = quad(air[2]) * pace + wave(x * kx + y * ky + clock * quad(0.4)) * swirl
+        vx = vx + (gx - vx) * settle
+        vy = vy + (gy - vy) * settle
+        vz = vz + (gz - vz) * settle
+        for m in 0..pushes {
+            let o = m * MOVER
+            let reach = movers[o + 5]
+            let dx = shortest(x - quad(inside(movers[o], wide)), wide)
+            let dy = shortest(y - quad(inside(movers[o + 1], high)), high)
+            let dz = shortest(z - quad(inside(movers[o + 2], wide)), wide)
+            let near = std.simd.f32x4.max(zero, one - (dx * dx + dy * dy + dz * dz) * quad(1.0 / (reach * reach)))
+            let k = std.simd.f32x4.min(one, near * quad(dt * 9.0))
+            // carried along behind, thrown up and out to the side
+            vx = vx + (quad(movers[o + 3] * 0.6) - vx) * k + dx * near * quad(dt * 14.0)
+            vy = vy + near * quad(dt * 16.0)
+            vz = vz + (quad(movers[o + 4] * 0.6) - vz) * k + dz * near * quad(dt * 14.0)
+        }
+        x = wrap(x + vx * vdt, wide)
+        y = wrap(y + vy * vdt, high)
+        z = wrap(z + vz * vdt, wide)
+        put(x, mut st, i)
+        put(y, mut st, cap + i)
+        put(z, mut st, cap * 2 + i)
+        put(vx, mut st, cap * 3 + i)
+        put(vy, mut st, cap * 4 + i)
+        put(vz, mut st, cap * 5 + i)
+        i = i + 4
+    }
+    let n = least(cap, out.len() / 4)
+    for j in 0..n {
+        row(st[j], st[cap + j], st[cap * 2 + j], st[cap * 6 + j], mut out, j * 4)
+    }
+    n.to_u32()
+}
+
+// ---------------------------------------------------------------- light trails: short straight pieces, end to end
+
+/// Lay one piece: p = start(3), end(3), start life, end life, whole life, colour(3). The oldest is reused.
+@export("spark_trail_add")
+pub fn trail_add(mut st: [f32], mut head: [u32], p: [f32]) {
+    let cap = st.len() / PIECE
+    if cap == 0 || p.len() < PIECE { return }
+    let at = head[1].to_u64() % cap
+    for f in 0..PIECE { st[at * PIECE + f] = p[f] }
+    head[1] = ((at + 1) % cap).to_u32()
+}
+
+/// Age every piece and write the visible ones, 12 floats each: start and its alpha; end and its alpha; colour and width.
+@export("spark_trail")
+pub fn trail(mut st: [f32], width: f32, dt: f32, mut out: [f32]) -> u32 {
+    let cap = st.len() / PIECE
+    let room = out.len() / 12
+    let n: u64 = 0
+    for i in 0..cap {
+        let o = i * PIECE
+        if st[o + 7] <= 0.0 { continue }
+        st[o + 6] = st[o + 6] - dt
+        st[o + 7] = st[o + 7] - dt
+        if st[o + 7] <= 0.0 || n >= room { continue }
+        let inv = 1.0 / st[o + 8]
+        let a = (st[o + 6] * inv).max(0.0).min(1.0)
+        let b = (st[o + 7] * inv).max(0.0).min(1.0)
+        let q = n * 12
+        row(st[o], st[o + 1], st[o + 2], a, mut out, q)
+        row(st[o + 3], st[o + 4], st[o + 5], b, mut out, q + 4)
+        row(st[o + 9], st[o + 10], st[o + 11], width, mut out, q + 8)
+        n = n + 1
+    }
+    n.to_u32()
+}

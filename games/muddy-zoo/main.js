@@ -29,7 +29,7 @@ for (const s of [-1, 1]) put(scene, join([cylY(0.13, 0.16, 9, 8, 0, 4.5, 0, 0xff
 const seat = (i) => [[3.9, 6.2, -3.5, -1.2, 1.2][i], [-3.6, -2.6, -5.2, -5.8, -5.8][i], [0, 0, 0.9, 1.5, 1.5][i]]; // the back row stands on a step
 for (let i = 0; i < MANY; i++) { const [sx, sz, sy] = seat(i); if (sy) put(scene, cylY(1.15, 1.25, sy, 14, 0, sy / 2, 0, [0xffd23f, 0x6fd3ff, 0xff7ab8][i % 3]), vcMat, sx, 0, sz); }
 function buildWorld() {
-  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); land.material.color.set(P.land); tileMat.color.set(pick([0xffd9ec, 0xd9f0ff, 0xfff0c9, 0xe3d9ff, 0xd5f7dc])); P.plants.slice(0, 2).forEach((k) => scatter(world, PLANT[k](), 13, () => ({ x: rand(-34, 34), z: -rand(15, 34), s: rand(1.3, 2.3) })));
+  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); g.air(P.name); land.material.color.set(P.land); tileMat.color.set(pick([0xffd9ec, 0xd9f0ff, 0xfff0c9, 0xe3d9ff, 0xd5f7dc])); P.plants.slice(0, 2).forEach((k) => scatter(world, PLANT[k](), 13, () => ({ x: rand(-34, 34), z: -rand(15, 34), s: rand(1.3, 2.3) })));
   P.small.forEach((k) => scatter(world, PLANT[k](), 13, (i) => ({ x: (i % 2 ? 1 : -1) * rand(9, 24), z: -rand(1, 16), s: rand(0.9, 1.6) }))); scatter(world, hillGeo, 7, (i) => ({ x: i * 18 - 54, y: -3, z: -52, s: rand(11, 17), sx: 1.5, color: P.hill }));
 }
 const clouds = scatter(scene, GEO.cloud(), 7, (i) => ({ x: i * 13 - 40, y: rand(13, 20), z: -46, s: rand(1.4, 2.3), ry: 0 }));

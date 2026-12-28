@@ -6,6 +6,7 @@ import {
   KMH, STEPS, TOTAL, START_DIST, STATIONS, STATION_NAMES, APPROACH, SEATS, ZONES, TUNNELS, SIGN_ICON,
   zoneIndexAt, tunnelAt, darkness,
 } from './route.js';
+import { makeShow } from '../../../shared/show.js';
 import * as Audio from './audio.js';
 import * as UI from './ui.js';
 import { makeWorld } from './world.js';
@@ -27,6 +28,7 @@ const canvas = document.getElementById('gl');
 const picture = makeRenderer(canvas), { renderer } = picture;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 800);
+const show = makeShow(scene, camera); UI.confettiWith(show.confetti);
 
 const world = makeWorld(scene);
 const train = makeTrain();
@@ -487,7 +489,7 @@ function frame(now) {
   if (chuffs < 0) { puffAcc += dt * (1 + G.v * 0.13); if (G.v > 0.4 && puffAcc >= 1) { puffAcc = 0; puff = true; } } else if (chuffs > 0) puff = true;
   idleAcc += dt; if (G.v <= 0.4 && idleAcc > 1.1) { idleAcc = 0; puff = true; }
   if (puff) fx.puff(fun.x, fun.y, fun.z, 0, clamp(0.7 + G.v / 30, 0.7, 1.5));
-  fx.update(dt, renderer.domElement.height, camera.fov, 0.3 + 0.7 * (1 - dk));
+  show.frame(dt); fx.update(dt, renderer.domElement.height, camera.fov, 0.3 + 0.7 * (1 - dk));
 
   updateCamera(dt, t);
   placeHeadlight();

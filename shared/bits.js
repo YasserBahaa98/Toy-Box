@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { round } from './geo.js';
 import { rand, pick } from './math.js';
+import { Solids, spark } from './spark.js';
+import { sparkle } from './show.js';
 
 const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), C = new THREE.Color();
 
 // Flying bits: one draw call for all crumbs / splinters, one for all soft puffs. Fixed-size pools, nothing is
-// allocated while playing; when a pool is full the oldest bit is reused.
+// allocated while playing; when a pool is full the oldest bit is reused. Blood moves them (spark.js); this Pool does the
+// same in JavaScript for browsers that can't run it.
 class Pool {
   constructor(scene, geo, mat, n) {
     this.n = n; this.at = 0; this.p = Array.from({ length: n }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, vr: 0, s: 1, max: 1, g: 0, grow: 0, floor: 0, c: new THREE.Color() }));
@@ -32,8 +35,22 @@ class Pool {
 }
 
 export function makeBits(scene, { chips = 170, puffs = 70 } = {}) {
-  const chip = new Pool(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), chips);
-  const puff = new Pool(scene, round(1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.85 }), puffs);
+  const chipGeo = new THREE.BoxGeometry(1, 1, 1), chipMat = new THREE.MeshLambertMaterial(), puffGeo = round(1), puffMat = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.85 });
+  const e = spark();
+  if (e) {
+    const chip = new Solids(e, scene, chipGeo, chipMat, chips), puff = new Solids(e, scene, puffGeo, puffMat, puffs);
+    return {
+      burst(p, colors, { n = 12, speed = 7, up = 6, size = 0.3, life = 1.1, vx = 0, vz = 0, floor = 0.1, g = 20 } = {}) {
+        chip.emit(n, { x: p.x, y: p.y, z: p.z, vx, vy: up * 0.8, vz, sx: speed, sy: up * 0.5, sz: speed, life: life * 0.9, lifeVar: life * 0.3, size: size * 0.9, sizeVar: size * 0.4, grav: g, spin: 12, floor }, colors);
+        if (n >= 5) sparkle(p, colors, { n: Math.min(16, n), speed: speed * 0.9, up: up * 0.6, size: size * 1.8, vx: vx * 0.6, vz: vz * 0.6 });
+      },
+      puff(p, color = 0xffffff, { n = 5, speed = 2, up = 1.5, size = 0.5, life = 0.7, grow = 1.4, vx = 0, vz = 0, g = 0, floor = 0 } = {}) {
+        puff.emit(n, { x: p.x, y: p.y, z: p.z, vx, vy: up * 0.5, vz, sx: speed, sy: up * 0.5, sz: speed, life: life * 0.95, lifeVar: life * 0.25, size: size * 0.9, sizeVar: size * 0.3, grow, grav: g, spin: 0, floor: g > 0 ? floor : undefined }, color);
+      },
+      update(dt) { chip.update(dt); puff.update(dt); },
+    };
+  }
+  const chip = new Pool(scene, chipGeo, chipMat, chips), puff = new Pool(scene, puffGeo, puffMat, puffs);
   return {
     /** Chips that fly out, bounce and vanish. */
     burst(p, colors, { n = 12, speed = 7, up = 6, size = 0.3, life = 1.1, vx = 0, vz = 0, floor = 0.1, g = 20 } = {}) {

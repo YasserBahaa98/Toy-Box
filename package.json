@@ -10,6 +10,7 @@
     "preview": "vite preview --host",
     "check": "vite build && node scripts/check.mjs",
     "thumbs": "vite build && node scripts/check.mjs --thumbs",
+    "blood": "node scripts/blood.mjs",
     "new-game": "node scripts/new-game.mjs"
   },
   "dependencies": {

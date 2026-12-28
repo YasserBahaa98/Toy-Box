@@ -27,7 +27,7 @@ const FANC = [0xff8a5c, 0x6fd3ff, 0xffe14d, 0xff7ab8, 0x8ee36b, 0xb48bff], fanGe
 const tyres = join([0, 1].map((i) => paint(new THREE.TorusGeometry(0.85, 0.42, 6, 12).rotateX(Math.PI / 2).translate(0, 0.45 + i * 0.8, 0), i ? 0xffffff : 0xff4d5e)));
 let fanRows = [];
 function buildArena() {
-  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); field.material.color.set(P.side); round_ = Math.random() < 0.5; W = rand(30, 38); D = rand(22, 28);
+  clearGroup(world); const P = nextPlace(); g.sky(...P.sky); g.air(P.name); field.material.color.set(P.side); round_ = Math.random() < 0.5; W = rand(30, 38); D = rand(22, 28);
   const shape = round_ ? new THREE.CircleGeometry(1, 40).scale(W + 0.5, D + 0.5, 1) : new THREE.PlaneGeometry(W * 2, D * 2), base = new THREE.Color(P.dirt).lerp(new THREE.Color(0xffe3b8), 0.45).getHex(); put(world, once(shape.rotateX(-Math.PI / 2)), new THREE.MeshLambertMaterial({ color: base }), 0, 0, 0).renderOrder = 9;
   const n = 68; scatter(world, tyres, n, (i) => { const [x, z] = edge(i / n); return { x: x * 1.02, z: z * 1.02, s: 1.1, ry: 0 }; });
   bumps = []; for (let i = 0; i < 40 && bumps.length < 2 + Math.floor(rand(2)); i++) { const b = { x: rand(-W, W) * 0.7, z: rand(-D, D) * 0.65, r: rand(6.5, 9), h: rand(2.6, 3.8) }; if (Math.hypot(b.x, b.z - 10) > b.r + 5 && bumps.every((q) => Math.hypot(q.x - b.x, q.z - b.z) > q.r + b.r)) bumps.push(b); }
@@ -177,7 +177,7 @@ g.update = (dt) => {
 };
 const bump = { at: 0, y: 0 }, slide = new THREE.Vector3();
 function draw(dt, snap = false) {
-  truck.position.set(pos.x, pos.y, pos.z); truck.rotation.y = head; truck.scale.setScalar(size * (1 + Math.sin(g.t * 22) * 0.08 * wob)); truck.visible = safe <= 0 || !g.playing || Math.sin(g.t * 25) > -0.4; const up = over > 0 && !(over < 0.06);
+  truck.position.set(pos.x, pos.y, pos.z); truck.rotation.y = head; g.wake(pos, Math.sin(head) * speed, Math.cos(head) * speed); truck.scale.setScalar(size * (1 + Math.sin(g.t * 22) * 0.08 * wob)); truck.visible = safe <= 0 || !g.playing || Math.sin(g.t * 25) > -0.4; const up = over > 0 && !(over < 0.06);
   tilt.rotation.z = damp(tilt.rotation.z, up ? Math.PI : 0, up ? 6 : 11, dt); tilt.rotation.x = up ? Math.sin(g.t * 9) * 0.08 * (1 + wob * 4) : damp(tilt.rotation.x, pitch, 14, dt); truck.rotation.z = up ? 0 : bank; tilt.position.y = damp(tilt.position.y, up ? 3.3 : 0, 9, dt) + (up ? 0 : Math.sin(g.t * 17) * 0.012); wheels.forEach((w) => { w.rotation.x += (up ? 20 : speed / 0.95) * dt; });
   mine.position.set(pos.x, floorAt(pos.x, pos.z) + 0.1, pos.z); mine.scale.setScalar(size * clamp(1 - (pos.y - mine.position.y) * 0.05, 0.5, 1)); dark.sync(() => true);
   const wide = boss ? 5 : 0; if (done && g.state === 'won') g.look(pos.x + 5, 6, pos.z + 13, pos.x, 2.4, pos.z, 2.5, dt); else g.look(pos.x * 0.86, 15.5 + wide * 0.8 + size * 2 + pos.y * 0.3, pos.z * 0.9 + 17.5 + wide, pos.x * 0.86, 0.5 + pos.y * 0.3, pos.z * 0.9 - 2.5 - wide * 0.5, 6, dt, snap);

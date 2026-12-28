@@ -125,7 +125,7 @@ function dress(first) {
 g.reset = () => {
   mend(); event = null; evT = rand(7, 11); chaser.visible = ufo.visible = false; herd = [];
   STOPS = [rand(95, 118)]; STOPS.push(STOPS[0] + rand(112, 142)); STOPS.push(Math.min(END - 72, STOPS[1] + rand(112, 142))); kinds = shuffle(['wall', 'lake', 'canyon']); if (Math.random() < 0.4) kinds[2] = kinds[0];
-  wave = [rand(1.2, 2.8), rand(0.2, 1.1), rand(0.6, 2.2), rand(6), rand(6), rand(6)]; pits = []; const plan = roadPlan(); T = nextPlace(); g.sky(...T.sky); buildWorld(T);
+  wave = [rand(1.2, 2.8), rand(0.2, 1.1), rand(0.6, 2.2), rand(6), rand(6), rand(6)]; pits = []; const plan = roadPlan(); T = nextPlace(); g.sky(...T.sky); g.air(T.name); buildWorld(T);
   clearGroup(props); clearGroup(helper); tumbler.clear(); Object.values(crowds).forEach((c) => c.clear()); things = []; riders?.forEach((r) => tilt.remove(r.m)); riders = []; waiting = [];
   parts = { body: pick(Object.keys(BODY)), wheels: pick(Object.keys(WHEEL)), gadget: pick(Object.keys(GADGET)) }; if (driver) tilt.remove(driver.root);
   const pals = shuffle(ANIMALS); driver = makeAnimal(pals[0], 1.05); driver.root.rotation.y = Math.PI / 2 - 0.45; tilt.add(driver.root); const hat = makeHat('cap'); hat.position.set(0, 0.5, 0); hat.scale.setScalar(1.1); driver.head.add(hat);
@@ -239,7 +239,7 @@ function help(dt) {
 }
 
 function place(dt, snap = false) {
-  car.position.set(x, y, 0); car.rotation.z = rot; const w = WHEEL[parts.wheels], turn = -x / w.r, hop = w.bump && !air ? Math.abs(Math.sin(turn * 2)) * 0.32 * w.bump : 0;
+  car.position.set(x, y, 0); car.rotation.z = rot; g.wake(car.position, v, 0); const w = WHEEL[parts.wheels], turn = -x / w.r, hop = w.bump && !air ? Math.abs(Math.sin(turn * 2)) * 0.32 * w.bump : 0;
   if (stage !== 'crash') wheels.forEach((m, i) => { m.rotation.z = turn; m.rotation.x = 0; m.position.y = w.r * (w.bump ? 0.85 : 1) + Math.abs(Math.sin(turn * 2 + (i % 2) * 0.8)) * 0.3 * w.bump; }); squash = damp(squash, 0, 6, dt);
   const sq = squash * Math.cos(g.t * 26) * 0.2; tilt.scale.set(1 - sq, 1 + sq, 1 - sq); tilt.position.y = rideY() + hop + drop * 9; drop = Math.max(0, drop - dt * 2.4); tilt.rotation.z = Math.sin(turn * 2) * 0.05 * w.bump + Math.sin(g.t * 20) * 0.012; blade.rotation.y += dt * (float > 0 ? 40 : 9);
   dark.position.set(x, Math.max(H(x), -0.7) + 0.08, 0); dark.rotation.z = Math.atan(slope(x)) * 0.8; dark.scale.setScalar(clamp(7.5 - (y - H(x)) * 0.35, 2.5, 7.5));
